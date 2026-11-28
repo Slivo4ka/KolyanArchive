@@ -269,8 +269,8 @@ var body: some View {
         } message: {
             Text(
                 tr(
-                    "Для открытия этого ZIP-архива нужен пароль.",
-                    "Enter the password to open this ZIP archive."
+                    "Для открытия этого ZIP-архива нужен пароль.\n\n",
+                    "Enter the password to open this ZIP archive.\n\n"
                 )
             )
         }
