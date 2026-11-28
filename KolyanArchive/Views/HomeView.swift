@@ -95,6 +95,7 @@ struct HomeView: View {
     @State private var archivePassword = ""
     @State private var pendingPasswordArchiveURL: URL? = nil
     @State private var activeArchivePassword: String? = nil
+    @State private var isPasswordVisible = false
     
     // Создание ZIP-архива
     
@@ -207,6 +208,7 @@ var body: some View {
 
                     archiveContents
                     featureCards
+                    
 
                     Text("Kolyan Tech. LTD")
                         .font(.caption)
@@ -215,6 +217,11 @@ var body: some View {
                 }
                 .padding(20)
                 .animation(.easeInOut(duration: 0.25), value: archiveURL)
+            }
+            
+            if isPasswordPromptPresented {
+                passwordPromptView
+                    .zIndex(100)
             }
             
         }
@@ -244,36 +251,7 @@ var body: some View {
             Text(errorMessage)
         }
         
-        .alert(
-            tr("Архив защищён паролем", "Password-protected archive"),
-            isPresented: $isPasswordPromptPresented
-        ) {
-            SecureField(
-                tr("Введите пароль", "Enter password"),
-                text: $archivePassword
-            )
-
-            Button(
-                tr("Открыть", "Open")
-            ) {
-                openPasswordProtectedArchive()
-            }
-
-            Button(
-                tr("Отмена", "Cancel"),
-                role: .cancel
-            ) {
-                pendingPasswordArchiveURL = nil
-                archivePassword = ""
-            }
-        } message: {
-            Text(
-                tr(
-                    "Для открытия этого ZIP-архива нужен пароль.\n\n",
-                    "Enter the password to open this ZIP archive.\n\n"
-                )
-            )
-        }
+        
 
         .fileImporter(
             isPresented: $isZIPFilesImporterPresented,
@@ -667,6 +645,118 @@ private func zipSourceRow(_ url: URL) -> some View {
     }
     
     // MARK: - Header
+    
+    private var passwordPromptView: some View {
+        ZStack {
+            Color.black.opacity(0.65)
+                .ignoresSafeArea()
+
+            VStack(spacing: 18) {
+                Text(
+                    tr(
+                        "Архив защищён паролем",
+                        "Password-protected archive"
+                    )
+                )
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(.white)
+
+                Text(
+                    tr(
+                        "Для открытия этого ZIP-архива нужен пароль.",
+                        "Enter the password to open this ZIP archive."
+                    )
+                )
+                .font(.system(size: 13))
+                .foregroundStyle(.white.opacity(0.65))
+                .multilineTextAlignment(.center)
+
+                HStack(spacing: 10) {
+                    Group {
+                        if isPasswordVisible {
+                            TextField(
+                                tr("Введите пароль", "Enter password"),
+                                text: $archivePassword
+                            )
+                        } else {
+                            SecureField(
+                                tr("Введите пароль", "Enter password"),
+                                text: $archivePassword
+                            )
+                        }
+                    }
+                    .font(.system(size: 14))
+                    .foregroundStyle(.white)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+
+                    Button {
+                        isPasswordVisible.toggle()
+                    } label: {
+                        Image(
+                            systemName: isPasswordVisible
+                                ? "eye.slash"
+                                : "eye"
+                        )
+                        .foregroundStyle(.white.opacity(0.65))
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 44)
+                .background(.white.opacity(0.08))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(.white.opacity(0.12), lineWidth: 1)
+                }
+
+                HStack(spacing: 12) {
+                    Button {
+                        isPasswordPromptPresented = false
+                        pendingPasswordArchiveURL = nil
+                        archivePassword = ""
+                        isPasswordVisible = false
+                    } label: {
+                        Text(tr("Отмена", "Cancel"))
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.8))
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(.white.opacity(0.08))
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+
+                    Button {
+                        isPasswordPromptPresented = false
+                        isPasswordVisible = false
+                        openPasswordProtectedArchive()
+                    } label: {
+                        Text(tr("Открыть", "Open"))
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.black)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 44)
+                            .background(.white)
+                            .clipShape(RoundedRectangle(cornerRadius: 12))
+                    }
+                    .disabled(archivePassword.isEmpty)
+                    .opacity(archivePassword.isEmpty ? 0.45 : 1)
+                }
+            }
+            .padding(22)
+            .frame(maxWidth: 330)
+            .background(
+                Color(red: 0.055, green: 0.065, blue: 0.105)
+            )
+            .clipShape(RoundedRectangle(cornerRadius: 22))
+            .overlay {
+                RoundedRectangle(cornerRadius: 22)
+                    .stroke(.white.opacity(0.10), lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.4), radius: 25)
+            .padding(28)
+        }
+    }
     
     private var header: some View {
         HStack {
