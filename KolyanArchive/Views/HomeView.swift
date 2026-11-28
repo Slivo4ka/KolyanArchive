@@ -1967,9 +1967,11 @@ private func openImage(_ entry: ArchiveEntry) {
                 (path: String, isDirectory: Bool, size: UInt64)
             ] = []
 
-            if isRARArchive || isISOArchive {
+            if isRARArchive || isISOArchive || activeArchivePassword != nil {
 
-                let reader = ArchiveReader()
+                let reader = ArchiveReader(
+                    passphrase: activeArchivePassword
+                )
                 let allEntries = try reader.entries(at: archiveURL)
 
                 for item in allEntries {
