@@ -603,24 +603,13 @@ struct ZIPArchiveService {
 
     func extractPreviewFile(
         archiveURL: URL,
-        path: String
+        path: String,
+        password: String? = nil
     ) throws -> URL {
 
         try validateArchive(archiveURL)
 
         let normalizedFilePath = try normalizedPath(path)
-
-        let archive = try Archive(
-            url: archiveURL,
-            accessMode: .read
-        )
-
-        guard let matchingEntry = archive.first(where: {
-            $0.path == normalizedFilePath &&
-            $0.type == .file
-        }) else {
-            throw ArchiveServiceError.noSelectedEntries
-        }
 
         let fileExtension = URL(
             fileURLWithPath: normalizedFilePath
@@ -631,8 +620,48 @@ struct ZIPArchiveService {
             .appendingPathExtension(fileExtension)
 
         do {
-            try archive.extract(matchingEntry, to: outputURL)
+            if let password {
+                let reader = ArchiveReader(
+                    passphrase: password
+                )
+
+                let entries = try reader.entries(at: archiveURL)
+
+                guard let matchingEntry = entries.first(where: {
+                    $0.path == normalizedFilePath &&
+                    $0.fileType == .regular
+                }) else {
+                    throw ArchiveServiceError.noSelectedEntries
+                }
+
+                let data = try reader.data(
+                    forEntryPath: matchingEntry.path,
+                    in: archiveURL
+                )
+
+                try data.write(to: outputURL, options: .atomic)
+
+            } else {
+                let archive = try Archive(
+                    url: archiveURL,
+                    accessMode: .read
+                )
+
+                guard let matchingEntry = archive.first(where: {
+                    $0.path == normalizedFilePath &&
+                    $0.type == .file
+                }) else {
+                    throw ArchiveServiceError.noSelectedEntries
+                }
+
+                try archive.extract(
+                    matchingEntry,
+                    to: outputURL
+                )
+            }
+
             return outputURL
+
         } catch {
             try? FileManager.default.removeItem(at: outputURL)
             throw error
