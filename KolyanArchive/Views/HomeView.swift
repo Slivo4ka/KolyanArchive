@@ -95,6 +95,7 @@ struct HomeView: View {
     @State private var archivePassword = ""
     @State private var passwordPromptError = ""
     @State private var pendingPasswordArchiveURL: URL? = nil
+    @State private var pendingPasswordArchiveName: String? = nil
     @State private var activeArchivePassword: String? = nil
     @State private var isPasswordVisible = false
     @State private var clearPasswordOnBackspace = false
@@ -1678,6 +1679,7 @@ private func openImage(_ entry: ArchiveEntry) {
                try archiveService.containsEncryptedEntries(in: nestedURL) {
 
                 pendingPasswordArchiveURL = nestedURL
+                pendingPasswordArchiveName = entry.name
                 archivePassword = ""
                 passwordPromptError = ""
                 clearPasswordOnBackspace = false
@@ -1956,6 +1958,9 @@ private func openImage(_ entry: ArchiveEntry) {
         guard let url = pendingPasswordArchiveURL else {
             return
         }
+        
+        let openedArchiveName = pendingPasswordArchiveName
+            ?? url.lastPathComponent
 
         do {
             try archiveService.validatePassword(
@@ -1975,7 +1980,7 @@ private func openImage(_ entry: ArchiveEntry) {
 
             activeGallery = nil
             archiveURL = url
-            archiveName = url.lastPathComponent
+            archiveName = openedArchiveName
             currentDirectoryPath = ""
             entries = newEntries
             activeArchivePassword = archivePassword
@@ -1985,6 +1990,7 @@ private func openImage(_ entry: ArchiveEntry) {
                 : ""
 
             pendingPasswordArchiveURL = nil
+            pendingPasswordArchiveName = nil
             passwordPromptError = ""
             isPasswordPromptPresented = false
             isPasswordVisible = false
