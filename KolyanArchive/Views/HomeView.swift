@@ -1607,7 +1607,6 @@ private func openImage(_ entry: ArchiveEntry) {
     // MARK: - Directory navigation
 
     private func openNestedArchive(_ entry: ArchiveEntry) {
-
         guard let parentURL = archiveURL else { return }
 
         let fileExtension = entry.fileExtension.lowercased()
@@ -1626,10 +1625,10 @@ private func openImage(_ entry: ArchiveEntry) {
         }
 
         do {
+            var didSaveParentState = false
             let nestedURL: URL
 
             switch parentURL.pathExtension.lowercased() {
-
             case "zip":
                 nestedURL = try archiveService.extractPreviewFile(
                     archiveURL: parentURL,
@@ -1653,11 +1652,8 @@ private func openImage(_ entry: ArchiveEntry) {
                 return
             }
 
-            let nestedEntries = try listArchiveContents(
-                of: nestedURL,
-                in: ""
-            )
-
+            // Сохраняем состояние родительского архива.
+            
             archiveNavigationStack.append(
                 ArchiveNavigationState(
                     archiveURL: parentURL,
@@ -1672,6 +1668,28 @@ private func openImage(_ entry: ArchiveEntry) {
                     archivePassword: activeArchivePassword
                 )
             )
+            
+            didSaveParentState = true
+
+            // Проверяем, защищён ли вложенный ZIP.
+            
+            if fileExtension == "zip",
+               try archiveService.containsEncryptedEntries(in: nestedURL) {
+
+                pendingPasswordArchiveURL = nestedURL
+                archivePassword = ""
+                passwordPromptError = ""
+                clearPasswordOnBackspace = false
+                isPasswordVisible = false
+                isPasswordPromptPresented = true
+
+                return
+            }
+
+            let nestedEntries = try listArchiveContents(
+                of: nestedURL,
+                in: ""
+            )
 
             archiveURL = nestedURL
             activeArchivePassword = nil
@@ -1685,6 +1703,10 @@ private func openImage(_ entry: ArchiveEntry) {
             isSelectionConfirmed = false
 
         } catch {
+            if didSaveParentState {
+                archiveNavigationStack.removeLast()
+            }
+
             errorMessage = error.localizedDescription
             showingError = true
         }
@@ -1715,6 +1737,7 @@ private func openImage(_ entry: ArchiveEntry) {
     private func goBack() {
 
         // Если мы находимся внутри папки — возвращаемся на уровень выше.
+        
         if !currentDirectoryPath.isEmpty {
 
             searchText = ""
@@ -1746,6 +1769,7 @@ private func openImage(_ entry: ArchiveEntry) {
         }
 
         // Если мы в корне вложенного архива — возвращаемся к родительскому.
+        
         guard let previous = archiveNavigationStack.popLast() else {
             return
         }
@@ -1985,10 +2009,12 @@ private func openImage(_ entry: ArchiveEntry) {
             var folders = Set<String>()
             var totalUncompressedSize: UInt64 = 0
 
-            if isRARArchive || isISOArchive {
+            if isRARArchive || isISOArchive || activeArchivePassword != nil {
 
                 // Получаем информацию из RAR через LibArchive
-                let reader = ArchiveReader()
+                let reader = ArchiveReader(
+                    passphrase: activeArchivePassword
+                )
                 let allEntries = try reader.entries(at: archiveURL)
 
                 for entry in allEntries {
