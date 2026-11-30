@@ -107,6 +107,11 @@ struct HomeView: View {
     @State private var isNamingZIP = false
     @State private var zipArchiveName = ""
     @State private var zipNameFocusRequest = UUID()
+    @State private var isZIPPasswordEnabled = false
+    @State private var zipCreationPassword = ""
+    @State private var zipCreationPasswordConfirmation = ""
+    @State private var isZIPPasswordVisible = false
+    @State private var zipPasswordError = ""
 
 
     private let archiveService = ZIPArchiveService()
@@ -300,7 +305,10 @@ var body: some View {
             switch result {
             case .success(let urls):
                 guard let destinationURL = urls.first else { return }
-                createZIPArchive(at: destinationURL)
+                createZIPArchive(
+                    at: destinationURL,
+                    password: isZIPPasswordEnabled ? zipCreationPassword : nil
+                )
 
             case .failure(let error):
                 showError(error)
@@ -343,7 +351,7 @@ var body: some View {
         }
         .sheet(isPresented: $isNamingZIP) {
             zipNameSheet
-                .presentationDetents([.height(290)])
+                .presentationDetents([.height(500)])
                 .presentationDragIndicator(.visible)
                 .preferredColorScheme(.dark)
         }
@@ -1771,6 +1779,13 @@ private func openImage(_ entry: ArchiveEntry) {
             ) {
                 selectedZIPFiles = []
                 zipArchiveName = ""
+
+                isZIPPasswordEnabled = false
+                zipCreationPassword = ""
+                zipCreationPasswordConfirmation = ""
+                isZIPPasswordVisible = false
+                zipPasswordError = ""
+
                 isCreatingZIPPreview = true
             }
 
@@ -2462,7 +2477,10 @@ private func closeArchive() {
     )
 }
 
-private func createZIPArchive(at destinationFolderURL: URL) {
+private func createZIPArchive(
+    at destinationFolderURL: URL,
+    password: String? = nil
+) {
 
     guard !isArchiveOperationInProgress else { return }
 
@@ -2515,6 +2533,7 @@ private func createZIPArchive(at destinationFolderURL: URL) {
             let createdArchiveURL = try zipService.createZIP(
                 from: sourceFiles,
                 at: outputURL,
+                password: password,
                 progress: operationProgress
             )
 
@@ -2643,75 +2662,176 @@ private var zipNameSheet: some View {
         Color(red: 0.035, green: 0.043, blue: 0.075)
             .ignoresSafeArea()
 
-        VStack(alignment: .leading, spacing: 20) {
-            Text(tr("Создание ZIP-архива", "Create ZIP archive"))
-                .font(.title2.bold())
-                .foregroundStyle(.white)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(tr("Создание ZIP-архива", "Create ZIP archive"))
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
 
-            Text(
-                tr(
-                    "Введи название будущего архива.",
-                    "Enter a name for the new archive."
+                Text(
+                    tr(
+                        "Введи название будущего архива.",
+                        "Enter a name for the new archive."
+                    )
                 )
-            )
-            .font(.subheadline)
-            .foregroundStyle(.white.opacity(0.6))
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.6))
 
-            ExtractionNameTextField(
-                text: $zipArchiveName,
-                placeholder: tr("Название архива", "Archive name"),
-                focusRequest: zipNameFocusRequest
-            )
-            .frame(height: 22)
-            .padding(15)
-            .background(
-                Color.white.opacity(0.08),
-                in: RoundedRectangle(cornerRadius: 13)
-            )
+                ExtractionNameTextField(
+                    text: $zipArchiveName,
+                    placeholder: tr("Название архива", "Archive name"),
+                    focusRequest: zipNameFocusRequest
+                )
+                .frame(height: 22)
+                .padding(15)
+                .background(
+                    Color.white.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 13)
+                )
 
-            HStack(spacing: 12) {
-                Button {
-                    isNamingZIP = false
-                    isCreatingZIPPreview = true
-                } label: {
-                    Text(tr("Отмена", "Cancel"))
-                        .font(.headline)
-                        .foregroundStyle(.white.opacity(0.8))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .background(
-                            Color.white.opacity(0.08),
-                            in: RoundedRectangle(cornerRadius: 13)
-                        )
+                Toggle(
+                    tr("Защитить паролем", "Protect with password"),
+                    isOn: $isZIPPasswordEnabled
+                )
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+                .tint(.blue)
+                .onChange(of: isZIPPasswordEnabled) { _, enabled in
+                    zipPasswordError = ""
+
+                    if !enabled {
+                        zipCreationPassword = ""
+                        zipCreationPasswordConfirmation = ""
+                        isZIPPasswordVisible = false
+                    }
                 }
 
-                Button {
-                    let cleanedName = zipArchiveName
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                if isZIPPasswordEnabled {
+                    HStack(spacing: 10) {
+                        Group {
+                            if isZIPPasswordVisible {
+                                TextField(
+                                    tr("Пароль", "Password"),
+                                    text: $zipCreationPassword
+                                )
+                            } else {
+                                SecureField(
+                                    tr("Пароль", "Password"),
+                                    text: $zipCreationPassword
+                                )
+                            }
+                        }
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
 
-                    guard !cleanedName.isEmpty else { return }
+                        Button {
+                            isZIPPasswordVisible.toggle()
+                        } label: {
+                            Image(
+                                systemName: isZIPPasswordVisible
+                                    ? "eye.slash"
+                                    : "eye"
+                            )
+                            .foregroundStyle(.white.opacity(0.65))
+                        }
+                    }
+                    .padding(15)
+                    .background(
+                        Color.white.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 13)
+                    )
 
-                    zipArchiveName = cleanedName
-                    isNamingZIP = false
-                    isZIPDestinationImporterPresented = true
-                } label: {
-                    Text(tr("Продолжить", "Continue"))
-                        .font(.headline)
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 15)
-                        .background(
-                            LinearGradient(
-                                colors: [.indigo, .blue],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            ),
-                            in: RoundedRectangle(cornerRadius: 13)
-                        )
+                    Group {
+                        if isZIPPasswordVisible {
+                            TextField(
+                                tr("Повтори пароль", "Confirm password"),
+                                text: $zipCreationPasswordConfirmation
+                            )
+                        } else {
+                            SecureField(
+                                tr("Повтори пароль", "Confirm password"),
+                                text: $zipCreationPasswordConfirmation
+                            )
+                        }
+                    }
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .padding(15)
+                    .background(
+                        Color.white.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 13)
+                    )
+
+                    if !zipPasswordError.isEmpty {
+                        Text(zipPasswordError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                    }
+                }
+
+                HStack(spacing: 12) {
+                    Button {
+                        isNamingZIP = false
+                        isCreatingZIPPreview = true
+                    } label: {
+                        Text(tr("Отмена", "Cancel"))
+                            .font(.headline)
+                            .foregroundStyle(.white.opacity(0.8))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(
+                                Color.white.opacity(0.08),
+                                in: RoundedRectangle(cornerRadius: 13)
+                            )
+                    }
+
+                    Button {
+                        let cleanedName = zipArchiveName
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+                        guard !cleanedName.isEmpty else { return }
+
+                        if isZIPPasswordEnabled {
+                            guard !zipCreationPassword.isEmpty else {
+                                zipPasswordError = tr(
+                                    "Введи пароль.",
+                                    "Enter a password."
+                                )
+                                return
+                            }
+
+                            guard zipCreationPassword == zipCreationPasswordConfirmation else {
+                                zipPasswordError = tr(
+                                    "Пароли не совпадают.",
+                                    "Passwords do not match."
+                                )
+                                return
+                            }
+                        }
+
+                        zipPasswordError = ""
+                        zipArchiveName = cleanedName
+                        isNamingZIP = false
+                        isZIPDestinationImporterPresented = true
+                    } label: {
+                        Text(tr("Продолжить", "Continue"))
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(
+                                LinearGradient(
+                                    colors: [.indigo, .blue],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                ),
+                                in: RoundedRectangle(cornerRadius: 13)
+                            )
+                    }
                 }
             }
+            .padding(24)
         }
-        .padding(24)
     }
 }
 
