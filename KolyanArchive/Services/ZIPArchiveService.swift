@@ -898,6 +898,7 @@ struct ZIPArchiveService {
     func createZIP(
         from sourceURLs: [URL],
         at destinationURL: URL,
+        password: String? = nil,
         progress: Progress? = nil
     ) throws -> URL {
 
@@ -974,13 +975,22 @@ struct ZIPArchiveService {
             )
         }
 
-        try fileManager.zipItem(
-            at: temporaryFolder,
-            to: finalDestinationURL,
-            shouldKeepParent: false,
-            compressionMethod: .deflate,
-            progress: progress 
-        )
+        if let password {
+            let writer = ArchiveWriter(password: password)
+
+            try writer.write(
+                contentsOf: temporaryFolder,
+                to: finalDestinationURL
+            )
+        } else {
+            try fileManager.zipItem(
+                at: temporaryFolder,
+                to: finalDestinationURL,
+                shouldKeepParent: false,
+                compressionMethod: .deflate,
+                progress: progress
+            )
+        }
 
         return finalDestinationURL
     }
