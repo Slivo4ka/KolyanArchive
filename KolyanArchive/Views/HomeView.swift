@@ -1623,9 +1623,10 @@ private func openImage(_ entry: ArchiveEntry) {
             showingError = true
             return
         }
+        
+        var didSaveParentState = false
 
         do {
-            var didSaveParentState = false
             let nestedURL: URL
 
             switch parentURL.pathExtension.lowercased() {
