@@ -743,15 +743,14 @@ private func zipSourceRow(_ url: URL) -> some View {
                     .disabled(archivePassword.isEmpty)
                     .opacity(archivePassword.isEmpty ? 0.45 : 1)
                 }
+
+                if !passwordPromptError.isEmpty {
+                    Text(passwordPromptError)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.red)
+                        .multilineTextAlignment(.center)
+                }
             }
-            
-            if !passwordPromptError.isEmpty {
-                Text(passwordPromptError)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.red)
-                    .multilineTextAlignment(.center)
-            }
-            
             .padding(22)
             .frame(maxWidth: 330)
             .background(
