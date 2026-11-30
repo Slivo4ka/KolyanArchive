@@ -115,7 +115,19 @@ struct HomeView: View {
     @State private var zipCreationPasswordConfirmation = ""
     @State private var isZIPPasswordVisible = false
     @State private var zipPasswordError = ""
+    
+    // Создание ISO / IMG
 
+    @State private var isImageFormatPickerPresented = false
+    @State private var selectedImageFormat = "iso"
+    @State private var isCreatingImagePreview = false
+    @State private var isImageFilesImporterPresented = false
+    @State private var isImageFolderImporterPresented = false
+    @State private var isImageDestinationImporterPresented = false
+    @State private var selectedImageFiles: [URL] = []
+    @State private var isNamingImage = false
+    @State private var imageArchiveName = ""
+    @State private var imageNameFocusRequest = UUID()
 
     private let archiveService = ZIPArchiveService()
     private let rarArchiveService = RARArchiveService()
@@ -299,6 +311,61 @@ var body: some View {
                 showError(error)
             }
         }
+        
+        .fileImporter(
+            isPresented: $isImageFilesImporterPresented,
+            allowedContentTypes: [.item],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                for url in urls {
+                    if !selectedImageFiles.contains(where: {
+                        $0.standardizedFileURL.path == url.standardizedFileURL.path
+                    }) {
+                        selectedImageFiles.append(url)
+                    }
+                }
+
+            case .failure(let error):
+                showError(error)
+            }
+        }
+        .fileImporter(
+            isPresented: $isImageFolderImporterPresented,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let folderURL = urls.first else { return }
+
+                if !selectedImageFiles.contains(where: {
+                    $0.standardizedFileURL.path ==
+                    folderURL.standardizedFileURL.path
+                }) {
+                    selectedImageFiles.append(folderURL)
+                }
+
+            case .failure(let error):
+                showError(error)
+            }
+        }
+        
+        .fileImporter(
+            isPresented: $isImageDestinationImporterPresented,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            switch result {
+            case .success(let urls):
+                guard let destinationURL = urls.first else { return }
+                createISOImage(at: destinationURL)
+
+            case .failure(let error):
+                showError(error)
+            }
+        }
 
         .fileImporter(
             isPresented: $isZIPDestinationImporterPresented,
@@ -355,6 +422,18 @@ var body: some View {
         .sheet(isPresented: $isNamingZIP) {
             zipNameSheet
                 .presentationDetents([.height(500)])
+                .presentationDragIndicator(.visible)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $isNamingImage) {
+            imageNameSheet
+                .presentationDetents([.height(290)])
+                .presentationDragIndicator(.visible)
+                .preferredColorScheme(.dark)
+        }
+        .sheet(isPresented: $isImageFormatPickerPresented) {
+            imageFormatSheet
+                .presentationDetents([.height(340)])
                 .presentationDragIndicator(.visible)
                 .preferredColorScheme(.dark)
         }
@@ -513,6 +592,116 @@ private var zipCreationContent: some View {
     }
 }
 
+private var imageCreationContent: some View {
+    VStack(alignment: .leading, spacing: 16) {
+
+        HStack {
+            Text(tr("Создание ISO", "Create ISO"))
+                .font(.headline)
+                .foregroundStyle(.white)
+
+            Spacer()
+
+            Button {
+                isCreatingImagePreview = false
+                selectedImageFiles = []
+                imageArchiveName = ""
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.red.opacity(0.85))
+            }
+            .buttonStyle(.plain)
+        }
+
+        if selectedImageFiles.isEmpty {
+            Text(
+                tr(
+                    "Добавь файлы или папки для образа",
+                    "Add files or folders to the image"
+                )
+            )
+            .font(.subheadline)
+            .foregroundStyle(.white.opacity(0.55))
+            .frame(maxWidth: .infinity, minHeight: 140)
+            .multilineTextAlignment(.center)
+
+        } else {
+            ScrollView {
+                LazyVStack(spacing: 10) {
+                    ForEach(selectedImageFiles, id: \.path) { url in
+                        imageSourceRow(url)
+                    }
+                }
+            }
+            .frame(maxHeight: 220)
+        }
+
+        HStack(spacing: 12) {
+            Button {
+                isImageFilesImporterPresented = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "doc.badge.plus")
+                    Text(tr("Добавить файлы", "Add files"))
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(
+                    .white.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 14)
+                )
+            }
+            .buttonStyle(.plain)
+
+            Button {
+                isImageFolderImporterPresented = true
+            } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "folder.badge.plus")
+                    Text(tr("Добавить папку", "Add folder"))
+                }
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 14)
+                .background(
+                    .white.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 14)
+                )
+            }
+            .buttonStyle(.plain)
+        }
+
+        Button {
+            guard !selectedImageFiles.isEmpty else { return }
+            isNamingImage = true
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "opticaldisc")
+                Text(tr(
+                    "Продолжить создание ISO",
+                    "Continue creating ISO"
+                ))
+            }
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .background(
+                selectedImageFiles.isEmpty
+                    ? Color.white.opacity(0.05)
+                    : Color.blue.opacity(0.75),
+                in: RoundedRectangle(cornerRadius: 14)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(selectedImageFiles.isEmpty)
+    }
+}
+
 private func zipSourceRow(_ url: URL) -> some View {
     let isDirectory = (
         try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory
@@ -532,6 +721,42 @@ private func zipSourceRow(_ url: URL) -> some View {
 
         Button {
             selectedZIPFiles.removeAll {
+                $0.standardizedFileURL.path ==
+                url.standardizedFileURL.path
+            }
+        } label: {
+            Image(systemName: "trash")
+                .font(.system(size: 19))
+                .foregroundStyle(.white.opacity(0.55))
+        }
+        .buttonStyle(.plain)
+    }
+    .padding(12)
+    .background(
+        .white.opacity(0.05),
+        in: RoundedRectangle(cornerRadius: 12)
+    )
+}
+
+private func imageSourceRow(_ url: URL) -> some View {
+    let isDirectory = (
+        try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory
+    ) ?? false
+
+    return HStack(spacing: 12) {
+        Image(systemName: isDirectory ? "folder.fill" : "doc.fill")
+            .font(.system(size: 22))
+            .foregroundStyle(.white.opacity(0.8))
+
+        Text(url.lastPathComponent)
+            .font(.subheadline)
+            .foregroundStyle(.white)
+            .lineLimit(1)
+
+        Spacer()
+
+        Button {
+            selectedImageFiles.removeAll {
                 $0.standardizedFileURL.path ==
                 url.standardizedFileURL.path
             }
@@ -952,6 +1177,8 @@ private func zipSourceRow(_ url: URL) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             if isCreatingZIPPreview {
                 zipCreationContent
+            } else if isCreatingImagePreview {
+                imageCreationContent
             } else {
 
             
@@ -1816,25 +2043,14 @@ private func openImage(_ entry: ArchiveEntry) {
             }
 
             featureCard(
-                tr("Создать ISO", "Create ISO"),
+                tr("Запись образа", "Create image"),
                 detail: tr(
-                    "Создание ISO-образов",
-                    "Create ISO images"
+                    "Создание ISO и IMG-образов",
+                    "Create ISO and IMG images"
                 ),
                 symbol: "opticaldisc"
             ) {
-                showError(
-                    NSError(
-                        domain: "KolyanArchive",
-                        code: 1,
-                        userInfo: [
-                            NSLocalizedDescriptionKey: tr(
-                                "Создание ISO появится в следующем обновлении.",
-                                "ISO creation will be available in a future update."
-                            )
-                        ]
-                    )
-                )
+                isImageFormatPickerPresented = true
             }
         }
         .disabled(archiveURL != nil)
@@ -2625,6 +2841,106 @@ private func createZIPArchive(
     }
 }
 
+private func createISOImage(at destinationFolderURL: URL) {
+
+    guard !isArchiveOperationInProgress else { return }
+
+    let cleanName = imageArchiveName
+        .trimmingCharacters(in: .whitespacesAndNewlines)
+
+    guard !cleanName.isEmpty,
+          cleanName != ".",
+          cleanName != "..",
+          !cleanName.contains("/"),
+          !cleanName.contains("\\"),
+          !cleanName.contains(":"),
+          !cleanName.contains("\0") else {
+        showError(
+            ArchiveServiceError.unsafeArchivePath(cleanName)
+        )
+        return
+    }
+
+    let fileName = cleanName.lowercased().hasSuffix(".iso")
+        ? cleanName
+        : cleanName + ".iso"
+
+    let outputURL = destinationFolderURL
+        .appendingPathComponent(fileName)
+
+    let sourceFiles = selectedImageFiles
+    let imageService = isoArchiveService
+
+    let hasAccess = destinationFolderURL
+        .startAccessingSecurityScopedResource()
+
+    let operationProgress = Progress(totalUnitCount: 1)
+
+    archiveOperationTitle = tr(
+        "Создание ISO-образа…",
+        "Creating ISO image…"
+    )
+
+    archiveOperationProgress = 0
+    isArchiveOperationInProgress = true
+
+    progressTracker.observe(operationProgress)
+
+    DispatchQueue.global(qos: .userInitiated).async {
+
+        let result: Result<URL, Error>
+
+        do {
+            let createdImageURL = try imageService.createISO(
+                from: sourceFiles,
+                at: outputURL
+            )
+
+            operationProgress.completedUnitCount = 1
+            result = .success(createdImageURL)
+
+        } catch {
+            result = .failure(error)
+        }
+
+        if hasAccess {
+            destinationFolderURL.stopAccessingSecurityScopedResource()
+        }
+
+        DispatchQueue.main.async {
+
+            isArchiveOperationInProgress = false
+            progressTracker.stop()
+            archiveOperationProgress = 0
+
+            switch result {
+
+            case .success(let createdImageURL):
+
+                let actualFileName =
+                    createdImageURL.lastPathComponent
+
+                showArchiveOperationSuccess(
+                    tr(
+                        "ISO-образ \(actualFileName) успешно создан!",
+                        "ISO image \(actualFileName) created successfully!"
+                    )
+                )
+
+                selectedImageFiles = []
+                imageArchiveName = ""
+                isCreatingImagePreview = false
+                isNamingImage = false
+
+                message = ""
+
+            case .failure(let error):
+                showError(error)
+            }
+        }
+    }
+}
+
 private var extractionNameSheet: some View {
     ZStack {
         Color(red: 0.035, green: 0.043, blue: 0.075)
@@ -2877,6 +3193,189 @@ private var zipNameSheet: some View {
             }
             .padding(24)
         }
+    }
+}
+
+private var imageNameSheet: some View {
+    ZStack {
+        Color(red: 0.035, green: 0.043, blue: 0.075)
+            .ignoresSafeArea()
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text(tr("Создание ISO-образа", "Create ISO image"))
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
+
+                Text(
+                    tr(
+                        "Введи название будущего образа.",
+                        "Enter a name for the new image."
+                    )
+                )
+                .font(.subheadline)
+                .foregroundStyle(.white.opacity(0.6))
+
+                ExtractionNameTextField(
+                    text: $imageArchiveName,
+                    placeholder: tr("Название образа", "Image name"),
+                    focusRequest: imageNameFocusRequest
+                )
+                .frame(height: 22)
+                .padding(15)
+                .background(
+                    Color.white.opacity(0.08),
+                    in: RoundedRectangle(cornerRadius: 13)
+                )
+
+                HStack(spacing: 12) {
+                    Button {
+                        isNamingImage = false
+                        isCreatingImagePreview = true
+                    } label: {
+                        Text(tr("Отмена", "Cancel"))
+                            .font(.headline)
+                            .foregroundStyle(.white.opacity(0.8))
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(
+                                Color.white.opacity(0.08),
+                                in: RoundedRectangle(cornerRadius: 13)
+                            )
+                    }
+
+                    Button {
+                        let cleanedName = imageArchiveName
+                            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+                        guard !cleanedName.isEmpty else { return }
+
+                        imageArchiveName = cleanedName
+                        isNamingImage = false
+                        isImageDestinationImporterPresented = true
+                    } label: {
+                        Text(tr("Продолжить", "Continue"))
+                            .font(.headline)
+                            .foregroundStyle(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 15)
+                            .background(
+                                LinearGradient(
+                                    colors: [.indigo, .blue],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                ),
+                                in: RoundedRectangle(cornerRadius: 13)
+                            )
+                    }
+                }
+            }
+            .padding(24)
+        }
+    }
+}
+
+private var imageFormatSheet: some View {
+    ZStack {
+        Color(red: 0.035, green: 0.043, blue: 0.075)
+            .ignoresSafeArea()
+
+        VStack(alignment: .leading, spacing: 18) {
+            Text(tr("Запись образа", "Create image"))
+                .font(.title2.bold())
+                .foregroundStyle(.white)
+
+            Text(
+                tr(
+                    "Выбери формат будущего образа.",
+                    "Choose the format of the image."
+                )
+            )
+            .font(.subheadline)
+            .foregroundStyle(.white.opacity(0.6))
+
+            Button {
+                selectedImageFormat = "iso"
+                isImageFormatPickerPresented = false
+                selectedImageFiles = []
+                imageArchiveName = ""
+                isCreatingImagePreview = true
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "opticaldisc")
+                        .font(.title2)
+                        .foregroundStyle(.cyan)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("ISO")
+                            .font(.headline)
+                            .foregroundStyle(.white)
+
+                        Text(tr("Создать ISO-образ", "Create ISO image"))
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.55))
+                    }
+
+                    Spacer()
+
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(.white.opacity(0.5))
+                }
+                .padding(16)
+                .background(
+                    .white.opacity(0.07),
+                    in: RoundedRectangle(cornerRadius: 14)
+                )
+            }
+            .buttonStyle(.plain)
+
+            HStack(spacing: 14) {
+                Image(systemName: "externaldrive")
+                    .font(.title2)
+                    .foregroundStyle(.white.opacity(0.4))
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("IMG")
+                        .font(.headline)
+                        .foregroundStyle(.white.opacity(0.5))
+
+                    Text(
+                        tr(
+                            "Появится в будущем обновлении",
+                            "Coming in a future update"
+                        )
+                    )
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.4))
+                }
+
+                Spacer()
+
+                Image(systemName: "lock.fill")
+                    .foregroundStyle(.white.opacity(0.35))
+            }
+            .padding(16)
+            .background(
+                .white.opacity(0.035),
+                in: RoundedRectangle(cornerRadius: 14)
+            )
+
+            Button {
+                isImageFormatPickerPresented = false
+            } label: {
+                Text(tr("Отмена", "Cancel"))
+                    .font(.headline)
+                    .foregroundStyle(.white.opacity(0.8))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 15)
+                    .background(
+                        .white.opacity(0.08),
+                        in: RoundedRectangle(cornerRadius: 13)
+                    )
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(24)
     }
 }
 
