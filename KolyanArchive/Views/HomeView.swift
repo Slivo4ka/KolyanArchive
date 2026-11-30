@@ -27,7 +27,7 @@ struct HomeView: View {
         let selectedPaths: Set<String>
         let isSelectionMode: Bool
         let isSelectionConfirmed: Bool
-
+        let archivePassword: String?
     }
 
     @State private var archiveNavigationStack: [ArchiveNavigationState] = []
@@ -312,7 +312,8 @@ var body: some View {
                 archiveURL: gallery.archiveURL,
                 items: gallery.items,
                 initialIndex: gallery.initialIndex,
-                isEnglish: isEnglish
+                isEnglish: isEnglish,
+                password: activeArchivePassword
             )
         }
         .sheet(item: $archiveInfo) { info in
@@ -1625,7 +1626,8 @@ private func openImage(_ entry: ArchiveEntry) {
             case "zip":
                 nestedURL = try archiveService.extractPreviewFile(
                     archiveURL: parentURL,
-                    path: entry.path
+                    path: entry.path,
+                    password: activeArchivePassword
                 )
 
             case "rar":
@@ -1659,11 +1661,13 @@ private func openImage(_ entry: ArchiveEntry) {
                     searchResults: searchResults,
                     selectedPaths: selectedPaths,
                     isSelectionMode: isSelectionMode,
-                    isSelectionConfirmed: isSelectionConfirmed
+                    isSelectionConfirmed: isSelectionConfirmed,
+                    archivePassword: activeArchivePassword
                 )
             )
 
             archiveURL = nestedURL
+            activeArchivePassword = nil
             archiveName = entry.name
             currentDirectoryPath = ""
             entries = nestedEntries
@@ -1748,6 +1752,7 @@ private func openImage(_ entry: ArchiveEntry) {
         selectedPaths = previous.selectedPaths
         isSelectionMode = previous.isSelectionMode
         isSelectionConfirmed = previous.isSelectionConfirmed
+        activeArchivePassword = previous.archivePassword
 
         message = ""
     }
@@ -2730,6 +2735,7 @@ struct ImageGalleryView: View {
     let archiveURL: URL
     let items: [ArchiveImage]
     let isEnglish: Bool
+    let password: String?
 
     @State private var selectedIndex: Int
     @State private var isZoomed = false
@@ -2740,11 +2746,13 @@ struct ImageGalleryView: View {
         archiveURL: URL,
         items: [ArchiveImage],
         initialIndex: Int,
-        isEnglish: Bool
+        isEnglish: Bool,
+        password: String? = nil
     ) {
         self.archiveURL = archiveURL
         self.items = items
         self.isEnglish = isEnglish
+        self.password = password
         _selectedIndex = State(initialValue: initialIndex)
     }
 
@@ -2758,44 +2766,51 @@ struct ImageGalleryView: View {
                     if items[selectedIndex].fileExtension == "gif" {
                         ArchiveGIFView(
                             archiveURL: archiveURL,
-                            item: items[selectedIndex]
+                            item: items[selectedIndex],
+                            password: password
                         )
                     } else if items[selectedIndex].fileExtension == "pdf" {
                         ArchivePDFView(
                             archiveURL: archiveURL,
-                            item: items[selectedIndex]
+                            item: items[selectedIndex],
+                            password: password
                         )
                     } else if items[selectedIndex].fileExtension == "txt" {
                         ArchiveTextView(
                             archiveURL: archiveURL,
                             item: items[selectedIndex],
-                            isEnglish: isEnglish
+                            isEnglish: isEnglish,
+                            password: password
                         )
                     } else if items[selectedIndex].fileExtension == "rtf" {
                         ArchiveRTFView(
                             archiveURL: archiveURL,
                             item: items[selectedIndex],
-                            isEnglish: isEnglish
+                            isEnglish: isEnglish,
+                            password: password
                         )
                     } else if ["html", "htm"].contains(items[selectedIndex].fileExtension) {
-    ArchiveHTMLView(
-        archiveURL: archiveURL,
-        item: items[selectedIndex],
-        isEnglish: isEnglish
-    )
+                        ArchiveHTMLView(
+                            archiveURL: archiveURL,
+                            item: items[selectedIndex],
+                            isEnglish: isEnglish,
+                            password: password
+                        )
                     } else if ["docx", "xlsx", "pptx"].contains(items[selectedIndex].fileExtension) {
                         ArchiveOfficeView(
                             archiveURL: archiveURL,
                             item: items[selectedIndex],
-                            isEnglish: isEnglish
+                            isEnglish: isEnglish,
+                            password: password
                         )
                     } else {
                         ArchiveImagePage(
-    archiveURL: archiveURL,
-    isEnglish: isEnglish,
-    item: items[selectedIndex],
-    isZoomed: $isZoomed
-)
+                            archiveURL: archiveURL,
+                            isEnglish: isEnglish,
+                            item: items[selectedIndex],
+                            password: password,
+                            isZoomed: $isZoomed
+                        )
                     }
                 }
 
@@ -2882,6 +2897,8 @@ private struct ArchiveImagePage: View {
     let archiveURL: URL
     let isEnglish: Bool
     let item: ArchiveImage
+    let password: String?
+
     @Binding var isZoomed: Bool
 
     @State private var image: UIImage?
@@ -3114,8 +3131,7 @@ private struct ArchiveImagePage: View {
     private func loadImage() async {
         let currentArchiveURL = archiveURL
         let currentPath = item.path
-        let currentExtension = item.fileExtension
-        let english = isEnglish
+        let currentPassword = password
 
         do {
             let imageData = try await Task.detached(
@@ -3149,37 +3165,15 @@ private struct ArchiveImagePage: View {
 
                 } else {
 
-                    let archive = try Archive(
-                        url: currentArchiveURL,
-                        accessMode: .read
+                    let previewURL = try ZIPArchiveService().extractPreviewFile(
+                        archiveURL: currentArchiveURL,
+                        path: currentPath,
+                        password: currentPassword
                     )
-
-                    guard let archiveEntry = archive.first(where: {
-                        $0.path == currentPath
-                    }), archiveEntry.type == .file else {
-                        throw NSError(
-                            domain: "KolyanArchive",
-                            code: 1,
-                            userInfo: [
-                                NSLocalizedDescriptionKey: english
-    ? "File not found in archive"
-    : "Файл не найден в архиве"
-                            ]
-                        )
-                    }
-
-                    let previewURL = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString)
-                        .appendingPathExtension(currentExtension)
 
                     defer {
                         try? FileManager.default.removeItem(at: previewURL)
                     }
-
-                    try archive.extract(
-                        archiveEntry,
-                        to: previewURL
-                    )
 
                     return try Data(contentsOf: previewURL)
                 }
@@ -3206,6 +3200,7 @@ private struct ArchiveGIFView: UIViewRepresentable {
 
     let archiveURL: URL
     let item: ArchiveImage
+    let password: String?
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
@@ -3261,26 +3256,15 @@ private struct ArchiveGIFView: UIViewRepresentable {
 
             } else {
 
-                let archive = try Archive(
-                    url: archiveURL,
-                    accessMode: .read
+                let temporaryURL = try ZIPArchiveService().extractPreviewFile(
+                    archiveURL: archiveURL,
+                    path: item.path,
+                    password: password
                 )
-
-                guard let entry = archive.first(where: {
-                    $0.path == item.path
-                }), entry.type == .file else {
-                    return
-                }
-
-                let temporaryURL = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString)
-                    .appendingPathExtension("gif")
 
                 defer {
                     try? FileManager.default.removeItem(at: temporaryURL)
                 }
-
-                try archive.extract(entry, to: temporaryURL)
 
                 data = try Data(contentsOf: temporaryURL)
             }
@@ -3342,6 +3326,7 @@ private struct ArchivePDFView: UIViewRepresentable {
 
     let archiveURL: URL
     let item: ArchiveImage
+    let password: String?
 
     func makeUIView(context: Context) -> PDFView {
         let pdfView = PDFView()
@@ -3396,32 +3381,15 @@ private struct ArchivePDFView: UIViewRepresentable {
 
             } else {
 
-                let archive = try Archive(
-                    url: archiveURL,
-                    accessMode: .read
+                let temporaryURL = try ZIPArchiveService().extractPreviewFile(
+                    archiveURL: archiveURL,
+                    path: item.path,
+                    password: password
                 )
-
-                guard let entry = archive.first(where: {
-                    $0.path == item.path
-                }), entry.type == .file else {
-                    throw NSError(
-                        domain: "KolyanArchive",
-                        code: 1,
-                        userInfo: [
-                            NSLocalizedDescriptionKey: "PDF-файл не найден в архиве"
-                        ]
-                    )
-                }
-
-                let temporaryURL = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString)
-                    .appendingPathExtension("pdf")
 
                 defer {
                     try? FileManager.default.removeItem(at: temporaryURL)
                 }
-
-                try archive.extract(entry, to: temporaryURL)
 
                 data = try Data(contentsOf: temporaryURL)
             }
@@ -3462,6 +3430,7 @@ private struct ArchiveTextView: View {
     let archiveURL: URL
     let item: ArchiveImage
     let isEnglish: Bool
+    let password: String?
 
     @State private var text = ""
     @State private var loadFailed = false
@@ -3530,27 +3499,15 @@ private struct ArchiveTextView: View {
 
             } else {
 
-                let archive = try Archive(
-                    url: archiveURL,
-                    accessMode: .read
+                let temporaryURL = try ZIPArchiveService().extractPreviewFile(
+                    archiveURL: archiveURL,
+                    path: item.path,
+                    password: password
                 )
-
-                guard let entry = archive.first(where: {
-                    $0.path == item.path
-                }), entry.type == .file else {
-                    loadFailed = true
-                    return
-                }
-
-                let temporaryURL = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString)
-                    .appendingPathExtension("txt")
 
                 defer {
                     try? FileManager.default.removeItem(at: temporaryURL)
                 }
-
-                try archive.extract(entry, to: temporaryURL)
 
                 data = try Data(contentsOf: temporaryURL)
             }
@@ -3582,6 +3539,7 @@ private struct ArchiveRTFView: UIViewRepresentable {
     let archiveURL: URL
     let item: ArchiveImage
     let isEnglish: Bool
+    let password: String?
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -3620,23 +3578,17 @@ private struct ArchiveRTFView: UIViewRepresentable {
                 let fileExtension = archiveURL.pathExtension.lowercased()
 
                 if fileExtension == "zip" {
-                    let temporaryURL = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString)
+
+                    let temporaryURL = try ZIPArchiveService().extractPreviewFile(
+                        archiveURL: archiveURL,
+                        path: item.path,
+                        password: password
+                    )
 
                     defer {
                         try? FileManager.default.removeItem(at: temporaryURL)
                     }
 
-                    let archive = try Archive(url: archiveURL, accessMode: .read)
-
-                    guard let entry = archive[item.path] else {
-                        throw NSError(
-                            domain: "ArchiveRTF",
-                            code: 1
-                        )
-                    }
-
-                    _ = try archive.extract(entry, to: temporaryURL)
                     data = try Data(contentsOf: temporaryURL)
 
                 } else if fileExtension == "iso" {
@@ -3703,6 +3655,7 @@ private struct ArchiveHTMLView: UIViewRepresentable {
     let archiveURL: URL
     let item: ArchiveImage
     let isEnglish: Bool
+    let password: String?
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -3742,23 +3695,17 @@ private struct ArchiveHTMLView: UIViewRepresentable {
                 let fileExtension = archiveURL.pathExtension.lowercased()
 
                 if fileExtension == "zip" {
-                    let temporaryURL = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString)
+
+                    let temporaryURL = try ZIPArchiveService().extractPreviewFile(
+                        archiveURL: archiveURL,
+                        path: item.path,
+                        password: password
+                    )
 
                     defer {
                         try? FileManager.default.removeItem(at: temporaryURL)
                     }
 
-                    let archive = try Archive(url: archiveURL, accessMode: .read)
-
-                    guard let entry = archive[item.path] else {
-                        throw NSError(
-                            domain: "ArchiveHTML",
-                            code: 1
-                        )
-                    }
-
-                    _ = try archive.extract(entry, to: temporaryURL)
                     data = try Data(contentsOf: temporaryURL)
 
                 } else if fileExtension == "iso" {
@@ -4153,6 +4100,7 @@ private struct ArchiveOfficeView: UIViewControllerRepresentable {
     let archiveURL: URL
     let item: ArchiveImage
     let isEnglish: Bool
+    let password: String?
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -4176,40 +4124,14 @@ private struct ArchiveOfficeView: UIViewControllerRepresentable {
 
             if fileExtension == "zip" {
 
-                let directoryURL = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(
-                        "KolyanOffice-\(UUID().uuidString)",
-                        isDirectory: true
-                    )
-
-                try FileManager.default.createDirectory(
-                    at: directoryURL,
-                    withIntermediateDirectories: true
+                let temporaryURL = try ZIPArchiveService().extractPreviewFile(
+                    archiveURL: archiveURL,
+                    path: item.path,
+                    password: password
                 )
 
-                let destinationURL = directoryURL.appendingPathComponent(
-                    URL(fileURLWithPath: item.path).lastPathComponent
-                )
-
-                let archive = try Archive(
-                    url: archiveURL,
-                    accessMode: .read
-                )
-
-                guard let entry = archive[item.path] else {
-                    throw NSError(
-                        domain: "ArchiveOffice",
-                        code: 1
-                    )
-                }
-
-                _ = try archive.extract(
-                    entry,
-                    to: destinationURL
-                )
-
-                fileURL = destinationURL
-                coordinator.cleanupURLs.append(directoryURL)
+                fileURL = temporaryURL
+                coordinator.cleanupURLs.append(temporaryURL)
 
             } else if fileExtension == "iso" {
 
