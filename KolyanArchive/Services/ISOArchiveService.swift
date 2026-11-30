@@ -3,6 +3,281 @@ import Foundation
 import LibArchive
 
 struct ISOArchiveService {
+    
+    // MARK: - Create ISO
+
+    func createISO(
+        from sourceURLs: [URL],
+        at destinationURL: URL
+    ) throws -> URL {
+
+        guard !sourceURLs.isEmpty else {
+            throw ArchiveServiceError.noSelectedEntries
+        }
+
+        let fileManager = FileManager.default
+
+        let temporaryFolder = fileManager.temporaryDirectory
+            .appendingPathComponent(
+                "KolyanISO-\(UUID().uuidString)",
+                isDirectory: true
+            )
+
+        try fileManager.createDirectory(
+            at: temporaryFolder,
+            withIntermediateDirectories: true
+        )
+
+        defer {
+            try? fileManager.removeItem(at: temporaryFolder)
+        }
+
+        for sourceURL in sourceURLs {
+
+            let hasAccess =
+                sourceURL.startAccessingSecurityScopedResource()
+
+            defer {
+                if hasAccess {
+                    sourceURL.stopAccessingSecurityScopedResource()
+                }
+            }
+
+            let name = sourceURL.lastPathComponent
+
+            guard !name.isEmpty,
+                  name != ".",
+                  name != "..",
+                  !name.contains("/") else {
+                throw ArchiveServiceError.unsafeArchivePath(name)
+            }
+
+            let targetURL = temporaryFolder
+                .appendingPathComponent(name)
+
+            guard !fileManager.fileExists(
+                atPath: targetURL.path
+            ) else {
+                throw ArchiveServiceError.destinationFileExists(name)
+            }
+
+            try fileManager.copyItem(
+                at: sourceURL,
+                to: targetURL
+            )
+        }
+
+        let writer = try createISOImage(
+            from: temporaryFolder,
+            at: destinationURL
+        )
+
+        return writer
+    }
+
+    private func createISOImage(
+        from sourceFolder: URL,
+        at destinationURL: URL
+    ) throws -> URL {
+
+        guard let writer = archive_write_new() else {
+            throw ArchiveServiceError.archiveNotFound
+        }
+
+        defer {
+            archive_write_free(writer)
+        }
+
+        let formatStatus = archive_write_set_format_iso9660(writer)
+
+        guard formatStatus == ARCHIVE_OK else {
+            throw ArchiveServiceError.archiveNotFound
+        }
+
+        let jolietStatus = "1".withCString { value in
+            "joliet".withCString { key in
+                "iso9660".withCString { format in
+                    archive_write_set_format_option(
+                        writer,
+                        format,
+                        key,
+                        value
+                    )
+                }
+            }
+        }
+
+        guard jolietStatus == ARCHIVE_OK else {
+            throw ArchiveServiceError.archiveNotFound
+        }
+
+        let rockridgeStatus = "1".withCString { value in
+            "rockridge".withCString { key in
+                "iso9660".withCString { format in
+                    archive_write_set_format_option(
+                        writer,
+                        format,
+                        key,
+                        value
+                    )
+                }
+            }
+        }
+
+        guard rockridgeStatus == ARCHIVE_OK else {
+            throw ArchiveServiceError.archiveNotFound
+        }
+
+        try destinationURL.withUnsafeFileSystemRepresentation { path in
+
+            guard let path else {
+                throw ArchiveServiceError.archiveNotFound
+            }
+
+            let status = archive_write_open_filename(writer, path)
+
+            guard status == ARCHIVE_OK else {
+                throw ArchiveServiceError.archiveNotFound
+            }
+        }
+
+        do {
+            try writeISOContents(
+                of: sourceFolder,
+                relativePath: "",
+                to: writer
+            )
+
+            let closeStatus = archive_write_close(writer)
+
+            guard closeStatus == ARCHIVE_OK else {
+                throw ArchiveServiceError.archiveNotFound
+            }
+
+            return destinationURL
+
+        } catch {
+            try? FileManager.default.removeItem(at: destinationURL)
+            throw error
+        }
+    }
+
+    private func writeISOContents(
+        of folderURL: URL,
+        relativePath: String,
+        to writer: OpaquePointer
+    ) throws {
+
+        let fileManager = FileManager.default
+
+        let contents = try fileManager.contentsOfDirectory(
+            at: folderURL,
+            includingPropertiesForKeys: nil,
+            options: []
+        )
+
+        for itemURL in contents.sorted(
+            by: { $0.lastPathComponent < $1.lastPathComponent }
+        ) {
+
+            let name = itemURL.lastPathComponent
+
+            let path = relativePath.isEmpty
+                ? name
+                : relativePath + "/" + name
+
+            let attributes = try fileManager.attributesOfItem(
+                atPath: itemURL.path
+            )
+
+            guard let type = attributes[.type] as? FileAttributeType else {
+                throw ArchiveServiceError.unsafeArchivePath(path)
+            }
+
+            let isDirectory = type == .typeDirectory
+
+            guard isDirectory || type == .typeRegular else {
+                throw ArchiveServiceError.unsafeArchivePath(path)
+            }
+
+            guard let entry = archive_entry_new() else {
+                throw ArchiveServiceError.archiveNotFound
+            }
+
+            defer {
+                archive_entry_free(entry)
+            }
+
+            (isDirectory ? path + "/" : path).withCString {
+                archive_entry_set_pathname_utf8(entry, $0)
+            }
+
+            archive_entry_set_filetype(
+                entry,
+                isDirectory ? UInt32(0o040000) : UInt32(0o100000)
+            )
+
+            archive_entry_set_perm(
+                entry,
+                isDirectory ? 0o755 : 0o644
+            )
+
+            let size = isDirectory
+                ? 0
+                : ((attributes[.size] as? NSNumber)?.int64Value ?? 0)
+
+            archive_entry_set_size(entry, size)
+
+            let status = archive_write_header(writer, entry)
+
+            guard status == ARCHIVE_OK || status == ARCHIVE_WARN else {
+                throw ArchiveServiceError.archiveNotFound
+            }
+
+            if isDirectory {
+
+                try writeISOContents(
+                    of: itemURL,
+                    relativePath: path,
+                    to: writer
+                )
+
+            } else {
+
+                let handle = try FileHandle(forReadingFrom: itemURL)
+
+                defer {
+                    try? handle.close()
+                }
+
+                while true {
+
+                    let data = handle.readData(ofLength: 65_536)
+
+                    if data.isEmpty {
+                        break
+                    }
+
+                    try data.withUnsafeBytes { buffer in
+
+                        guard let baseAddress = buffer.baseAddress else {
+                            return
+                        }
+
+                        let written = archive_write_data(
+                            writer,
+                            baseAddress,
+                            buffer.count
+                        )
+
+                        guard written == buffer.count else {
+                            throw ArchiveServiceError.archiveNotFound
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private let reader = ArchiveReader()
 
