@@ -12,6 +12,7 @@ enum ArchiveServiceError: LocalizedError {
     case destinationFileExists(String)
     case symbolicLinkInDestination
     case noSelectedEntries
+    case invalidPassword
 
     var errorDescription: String? {
         description(isEnglish: false)
@@ -51,6 +52,10 @@ enum ArchiveServiceError: LocalizedError {
             return isEnglish
                 ? "No selected files were found."
                 : "Выбранные файлы не найдены."
+        case .invalidPassword:
+            return isEnglish
+                ? "Incorrect password or damaged archive."
+                : "Неверный пароль или повреждённый архив."
         }
     }
 }
@@ -1022,6 +1027,32 @@ struct ZIPArchiveService {
         }
 
         return finalDestinationURL
+    }
+    
+    // MARK: - Password validation
+
+    func validatePassword(
+        for archiveURL: URL,
+        password: String
+    ) throws {
+
+        let reader = ArchiveReader(passphrase: password)
+        let entries = try reader.entries(at: archiveURL)
+
+        guard let encryptedFile = entries.first(where: {
+            $0.fileType == .regular && $0.isDataEncrypted
+        }) else {
+            return
+        }
+
+        do {
+            _ = try reader.data(
+                forEntryPath: encryptedFile.path,
+                in: archiveURL
+            )
+        } catch {
+            throw ArchiveServiceError.invalidPassword
+        }
     }
     
     // MARK: - Password protection detection

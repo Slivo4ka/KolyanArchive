@@ -93,9 +93,11 @@ struct HomeView: View {
 
     @State private var isPasswordPromptPresented = false
     @State private var archivePassword = ""
+    @State private var passwordPromptError = ""
     @State private var pendingPasswordArchiveURL: URL? = nil
     @State private var activeArchivePassword: String? = nil
     @State private var isPasswordVisible = false
+    @State private var clearPasswordOnBackspace = false
     
     // Создание ZIP-архива
     
@@ -681,23 +683,15 @@ private func zipSourceRow(_ url: URL) -> some View {
                 .multilineTextAlignment(.center)
 
                 HStack(spacing: 10) {
-                    Group {
-                        if isPasswordVisible {
-                            TextField(
-                                tr("Введите пароль", "Enter password"),
-                                text: $archivePassword
-                            )
-                        } else {
-                            SecureField(
-                                tr("Введите пароль", "Enter password"),
-                                text: $archivePassword
-                            )
+                    PasswordInputField(
+                        text: $archivePassword,
+                        isSecure: !isPasswordVisible,
+                        clearOnBackspace: clearPasswordOnBackspace,
+                        onClear: {
+                            clearPasswordOnBackspace = false
+                            passwordPromptError = ""
                         }
-                    }
-                    .font(.system(size: 14))
-                    .foregroundStyle(.white)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                    )
 
                     Button {
                         isPasswordVisible.toggle()
@@ -736,8 +730,6 @@ private func zipSourceRow(_ url: URL) -> some View {
                     }
 
                     Button {
-                        isPasswordPromptPresented = false
-                        isPasswordVisible = false
                         openPasswordProtectedArchive()
                     } label: {
                         Text(tr("Открыть", "Open"))
@@ -752,6 +744,14 @@ private func zipSourceRow(_ url: URL) -> some View {
                     .opacity(archivePassword.isEmpty ? 0.45 : 1)
                 }
             }
+            
+            if !passwordPromptError.isEmpty {
+                Text(passwordPromptError)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.red)
+                    .multilineTextAlignment(.center)
+            }
+            
             .padding(22)
             .frame(maxWidth: 330)
             .background(
@@ -1934,6 +1934,11 @@ private func openImage(_ entry: ArchiveEntry) {
         }
 
         do {
+            try archiveService.validatePassword(
+                for: url,
+                password: archivePassword
+            )
+
             let newEntries = try archiveService.listContents(
                 of: url,
                 password: archivePassword
@@ -1956,9 +1961,17 @@ private func openImage(_ entry: ArchiveEntry) {
                 : ""
 
             pendingPasswordArchiveURL = nil
+            passwordPromptError = ""
+            isPasswordPromptPresented = false
+            isPasswordVisible = false
 
         } catch {
-            showError(error)
+            passwordPromptError = tr(
+                "Неверный пароль или повреждённый архив.",
+                "Incorrect password or damaged archive."
+            )
+            
+            clearPasswordOnBackspace = true
         }
     }
     
@@ -4376,5 +4389,81 @@ private final class ArchiveProgressTracker: ObservableObject {
         observation?.invalidate()
         observation = nil
         progressValue = 0
+    }
+}
+
+private struct PasswordInputField: UIViewRepresentable {
+
+    @Binding var text: String
+    let isSecure: Bool
+    let clearOnBackspace: Bool
+    let onClear: () -> Void
+
+    func makeUIView(context: Context) -> UITextField {
+        let field = BackspaceTextField()
+        field.delegate = context.coordinator
+        field.addTarget(
+            context.coordinator,
+            action: #selector(Coordinator.textChanged(_:)),
+            for: .editingChanged
+        )
+
+        field.textColor = .white
+        field.font = .systemFont(ofSize: 14)
+        field.autocorrectionType = .no
+        field.autocapitalizationType = .none
+        field.spellCheckingType = .no
+        field.returnKeyType = .done
+
+        return field
+    }
+
+    func updateUIView(_ field: UITextField, context: Context) {
+        if field.text != text {
+            field.text = text
+        }
+
+        field.isSecureTextEntry = isSecure
+
+        (field as? BackspaceTextField)?.clearOnBackspace =
+            clearOnBackspace
+
+        (field as? BackspaceTextField)?.onClear = {
+            onClear()
+        }
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: PasswordInputField
+
+        init(_ parent: PasswordInputField) {
+            self.parent = parent
+        }
+
+        @objc func textChanged(_ field: UITextField) {
+            parent.text = field.text ?? ""
+        }
+    }
+}
+
+private class BackspaceTextField: UITextField {
+
+    var clearOnBackspace = false
+    var onClear: (() -> Void)?
+
+    override func deleteBackward() {
+        if clearOnBackspace {
+            text = ""
+            sendActions(for: .editingChanged)
+            clearOnBackspace = false
+            onClear?()
+            return
+        }
+
+        super.deleteBackward()
     }
 }
