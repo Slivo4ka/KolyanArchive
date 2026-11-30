@@ -1,6 +1,7 @@
 
 import Foundation
 import LibArchive
+import CArchive
 
 struct ISOArchiveService {
     
@@ -79,6 +80,14 @@ struct ISOArchiveService {
         from sourceFolder: URL,
         at destinationURL: URL
     ) throws -> URL {
+        
+        guard !FileManager.default.fileExists(
+            atPath: destinationURL.path
+        ) else {
+            throw ArchiveServiceError.destinationFileExists(
+                destinationURL.lastPathComponent
+            )
+        }
 
         guard let writer = archive_write_new() else {
             throw ArchiveServiceError.archiveNotFound
