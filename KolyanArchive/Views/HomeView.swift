@@ -132,6 +132,7 @@ struct HomeView: View {
     private let archiveService = ZIPArchiveService()
     private let rarArchiveService = RARArchiveService()
     private let isoArchiveService = ISOArchiveService()
+    private let imgArchiveService = IMGArchiveService()
 
     private var isRARArchive: Bool {
         archiveURL?.pathExtension.lowercased() == "rar"
@@ -360,7 +361,7 @@ var body: some View {
             switch result {
             case .success(let urls):
                 guard let destinationURL = urls.first else { return }
-                createISOImage(at: destinationURL)
+                createSelectedImage(at: destinationURL)
 
             case .failure(let error):
                 showError(error)
@@ -596,7 +597,9 @@ private var imageCreationContent: some View {
     VStack(alignment: .leading, spacing: 16) {
 
         HStack {
-            Text(tr("Создание ISO", "Create ISO"))
+            Text(selectedImageFormat == "img"
+                ? tr("Создание IMG", "Create IMG")
+                 : tr("Создание ISO", "Create ISO"))
                 .font(.headline)
                 .foregroundStyle(.white)
 
@@ -680,7 +683,7 @@ private var imageCreationContent: some View {
             isNamingImage = true
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: "opticaldisc")
+                Image(systemName: selectedImageFormat == "img" ? "externaldrive" : "opticaldisc")
                 Text(tr(
                     "Продолжить создание ISO",
                     "Continue creating ISO"
@@ -2841,7 +2844,8 @@ private func createZIPArchive(
     }
 }
 
-private func createISOImage(at destinationFolderURL: URL) {
+
+private func createSelectedImage(at destinationFolderURL: URL) {
 
     guard !isArchiveOperationInProgress else { return }
 
@@ -2861,25 +2865,28 @@ private func createISOImage(at destinationFolderURL: URL) {
         return
     }
 
-    let fileName = cleanName.lowercased().hasSuffix(".iso")
+    let isIMG = selectedImageFormat == "img"
+    let fileExtension = isIMG ? "img" : "iso"
+
+    let fileName = cleanName.lowercased().hasSuffix(".\(fileExtension)")
         ? cleanName
-        : cleanName + ".iso"
+        : cleanName + ".\(fileExtension)"
 
     let outputURL = destinationFolderURL
         .appendingPathComponent(fileName)
 
     let sourceFiles = selectedImageFiles
-    let imageService = isoArchiveService
+    let isoService = isoArchiveService
+    let imgService = imgArchiveService
 
     let hasAccess = destinationFolderURL
         .startAccessingSecurityScopedResource()
 
     let operationProgress = Progress(totalUnitCount: 1)
 
-    archiveOperationTitle = tr(
-        "Создание ISO-образа…",
-        "Creating ISO image…"
-    )
+    archiveOperationTitle = isIMG
+        ? tr("Создание FAT32-образа…", "Creating FAT32 image…")
+        : tr("Создание ISO-образа…", "Creating ISO image…")
 
     archiveOperationProgress = 0
     isArchiveOperationInProgress = true
@@ -2891,10 +2898,19 @@ private func createISOImage(at destinationFolderURL: URL) {
         let result: Result<URL, Error>
 
         do {
-            let createdImageURL = try imageService.createISO(
-                from: sourceFiles,
-                at: outputURL
-            )
+            let createdImageURL: URL
+
+            if isIMG {
+                createdImageURL = try imgService.createImage(
+                    from: sourceFiles,
+                    at: outputURL
+                )
+            } else {
+                createdImageURL = try isoService.createISO(
+                    from: sourceFiles,
+                    at: outputURL
+                )
+            }
 
             operationProgress.completedUnitCount = 1
             result = .success(createdImageURL)
@@ -2917,14 +2933,18 @@ private func createISOImage(at destinationFolderURL: URL) {
 
             case .success(let createdImageURL):
 
-                let actualFileName =
-                    createdImageURL.lastPathComponent
+                let actualFileName = createdImageURL.lastPathComponent
 
                 showArchiveOperationSuccess(
-                    tr(
-                        "ISO-образ \(actualFileName) успешно создан!",
-                        "ISO image \(actualFileName) created successfully!"
-                    )
+                    isIMG
+                        ? tr(
+                            "FAT32-образ \(actualFileName) успешно создан!",
+                            "FAT32 image \(actualFileName) created successfully!"
+                        )
+                        : tr(
+                            "ISO-образ \(actualFileName) успешно создан!",
+                            "ISO image \(actualFileName) created successfully!"
+                        )
                 )
 
                 selectedImageFiles = []
@@ -3329,36 +3349,45 @@ private var imageFormatSheet: some View {
             }
             .buttonStyle(.plain)
 
-            HStack(spacing: 14) {
-                Image(systemName: "externaldrive")
-                    .font(.title2)
-                    .foregroundStyle(.white.opacity(0.4))
+            Button {
+                selectedImageFormat = "img"
+                isImageFormatPickerPresented = false
+                selectedImageFiles = []
+                imageArchiveName = ""
+                isCreatingImagePreview = true
+            } label: {
+                HStack(spacing: 14) {
+                    Image(systemName: "externaldrive")
+                        .font(.title2)
+                        .foregroundStyle(.cyan)
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("IMG")
-                        .font(.headline)
-                        .foregroundStyle(.white.opacity(0.5))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("IMG")
+                            .font(.headline)
+                            .foregroundStyle(.white)
 
-                    Text(
-                        tr(
-                            "Появится в будущем обновлении",
-                            "Coming in a future update"
+                        Text(
+                            tr(
+                                "Создать FAT32-образ",
+                                "Create FAT32 image"
+                            )
                         )
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.4))
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.55))
+                    }
+
+                    Spacer()
+
+                    Image(systemName: "chevron.right")
+                        .foregroundStyle(.white.opacity(0.5))
                 }
-
-                Spacer()
-
-                Image(systemName: "lock.fill")
-                    .foregroundStyle(.white.opacity(0.35))
+                .padding(16)
+                .background(
+                    .white.opacity(0.07),
+                    in: RoundedRectangle(cornerRadius: 14)
+                )
             }
-            .padding(16)
-            .background(
-                .white.opacity(0.035),
-                in: RoundedRectangle(cornerRadius: 14)
-            )
+            .buttonStyle(.plain)
 
             Button {
                 isImageFormatPickerPresented = false
