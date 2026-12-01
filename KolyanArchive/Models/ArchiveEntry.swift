@@ -46,6 +46,10 @@ struct ArchiveEntry: Identifiable, Hashable {
             return "doc.richtext"
         case "zip", "rar", "7z":
             return "doc.zipper"
+        case "iso":
+            return "opticaldisc"
+        case "img":
+            return "externaldrive"
         case "txt", "rtf":
             return "doc.text"
         case "doc", "docx":

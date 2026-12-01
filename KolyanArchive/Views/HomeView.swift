@@ -684,10 +684,9 @@ private var imageCreationContent: some View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: selectedImageFormat == "img" ? "externaldrive" : "opticaldisc")
-                Text(tr(
-                    "Продолжить создание ISO",
-                    "Continue creating ISO"
-                ))
+                Text(selectedImageFormat == "img"
+                     ? tr("Продолжить создание IMG", "Continue creating IMG")
+                     : tr("Продолжить создание ISO", "Continue creating ISO"))
             }
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(.white)
@@ -747,7 +746,20 @@ private func imageSourceRow(_ url: URL) -> some View {
     ) ?? false
 
     return HStack(spacing: 12) {
-        Image(systemName: isDirectory ? "folder.fill" : "doc.fill")
+        Image(systemName: {
+            if isDirectory {
+                return "folder.fill"
+            }
+
+            switch url.pathExtension.lowercased() {
+            case "iso":
+                return "opticaldisc"
+            case "img":
+                return "externaldrive"
+            default:
+                return "doc.fill"
+            }
+        }())
             .font(.system(size: 22))
             .foregroundStyle(.white.opacity(0.8))
 
@@ -3223,7 +3235,9 @@ private var imageNameSheet: some View {
 
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(tr("Создание ISO-образа", "Create ISO image"))
+                Text(selectedImageFormat == "img"
+                     ? tr("Создание IMG-образа", "Create IMG image")
+                     : tr("Создание ISO-образа", "Create ISO image"))
                     .font(.title2.bold())
                     .foregroundStyle(.white)
 
