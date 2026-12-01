@@ -9,6 +9,7 @@ extern "C" {
 #endif
 
 int diskio_open_image(const char *path, uint64_t size);
+int diskio_open_existing_image(const char *path);
 void diskio_close_image(void);
 
 #ifdef __cplusplus

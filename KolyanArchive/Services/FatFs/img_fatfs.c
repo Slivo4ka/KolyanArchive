@@ -90,6 +90,38 @@ int img_fatfs_begin(
     return 0;
 }
 
+int img_fatfs_open_existing(const char *image_path) {
+
+    if (image_path == NULL) {
+        return -1;
+    }
+
+    if (filesystem_is_mounted) {
+        img_fatfs_finish();
+    }
+
+    int result = diskio_open_existing_image(image_path);
+
+    if (result != 0) {
+        return -2;
+    }
+
+    FRESULT mount_result = f_mount(
+        &active_filesystem,
+        "0:",
+        1
+    );
+
+    if (mount_result != FR_OK) {
+        diskio_close_image();
+        return 600 + (int)mount_result;
+    }
+
+    filesystem_is_mounted = 1;
+
+    return 0;
+}
+
 int img_fatfs_add_directory(const char *destination_path) {
     if (!filesystem_is_mounted || destination_path == NULL) {
         return -1;

@@ -13,6 +13,7 @@
 static int image_fd = -1;
 static uint64_t image_size = 0;
 static uint32_t image_sector_count = 0;
+static int image_read_only = 0;
 
 /* Logical drive 0 uses partition 1 on physical drive 0. */
 #if FF_MULTI_PARTITION
@@ -41,6 +42,8 @@ int diskio_open_image(const char *path, uint64_t size)
     if (image_fd < 0) {
         return -1;
     }
+    
+    image_read_only = 0;
 
     if (ftruncate(image_fd, (off_t)size) != 0) {
         close(image_fd);
@@ -50,6 +53,48 @@ int diskio_open_image(const char *path, uint64_t size)
 
     image_size = size;
     image_sector_count = (uint32_t)(size / 512);
+
+    return 0;
+}
+
+int diskio_open_existing_image(const char *path)
+{
+    if (!path) {
+        return -1;
+    }
+
+    if (image_fd >= 0) {
+        close(image_fd);
+        image_fd = -1;
+    }
+
+    struct stat file_info;
+
+    if (stat(path, &file_info) != 0) {
+        return -1;
+    }
+
+    if (!S_ISREG(file_info.st_mode) ||
+        file_info.st_size < 512 ||
+        file_info.st_size % 512 != 0) {
+        return -1;
+    }
+
+    uint64_t size = (uint64_t)file_info.st_size;
+
+    if (size / 512 > UINT32_MAX) {
+        return -1;
+    }
+
+    image_fd = open(path, O_RDONLY);
+
+    if (image_fd < 0) {
+        return -1;
+    }
+
+    image_size = size;
+    image_sector_count = (uint32_t)(size / 512);
+    image_read_only = 1;
 
     return 0;
 }
@@ -64,6 +109,7 @@ void diskio_close_image(void)
 
     image_size = 0;
     image_sector_count = 0;
+    image_read_only = 0;
 }
 
 DSTATUS disk_initialize(BYTE pdrv)
@@ -143,6 +189,10 @@ DRESULT disk_write(
 {
     if (pdrv != 0 || image_fd < 0) {
         return RES_NOTRDY;
+    }
+    
+    if (image_read_only) {
+        return RES_WRPRT;
     }
 
     if (!buff || count == 0) {
