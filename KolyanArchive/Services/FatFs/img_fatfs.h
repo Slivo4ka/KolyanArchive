@@ -9,6 +9,12 @@ extern "C" {
 
 int img_fatfs_format(const char *path, uint64_t image_size);
 
+int img_fatfs_create(
+    const char *image_path,
+    uint64_t image_size,
+    const char *source_folder
+);
+
 #ifdef __cplusplus
 }
 #endif
