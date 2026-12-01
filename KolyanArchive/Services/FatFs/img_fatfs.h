@@ -1,3 +1,4 @@
+
 #ifndef IMG_FATFS_H
 #define IMG_FATFS_H
 
@@ -9,11 +10,19 @@ extern "C" {
 
 int img_fatfs_format(const char *path, uint64_t image_size);
 
-int img_fatfs_create(
+int img_fatfs_begin(
     const char *image_path,
-    uint64_t image_size,
-    const char *source_folder
+    uint64_t image_size
 );
+
+int img_fatfs_add_directory(const char *destination_path);
+
+int img_fatfs_add_file(
+    const char *source_path,
+    const char *destination_path
+);
+
+void img_fatfs_finish(void);
 
 #ifdef __cplusplus
 }
