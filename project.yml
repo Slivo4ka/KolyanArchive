@@ -10,7 +10,7 @@ packages:
     from: 0.9.21
   LibArchive:
     url: https://github.com/Slivo4ka/libarchive-swift
-    branch: password-support
+    from: 0.1.14
 
 targets:
   KolyanArchive:
