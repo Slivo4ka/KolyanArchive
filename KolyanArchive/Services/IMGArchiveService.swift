@@ -9,6 +9,9 @@ enum IMGArchiveServiceError: LocalizedError {
     case unsupportedFile(String)
     case fileTooLarge(String)
     case imageCreationFailed(Int32)
+    case imageOpenFailed
+    case directoryReadFailed(Int32)
+    case directoryListingTooLarge
 
     var errorDescription: String? {
         switch self {
@@ -26,6 +29,14 @@ enum IMGArchiveServiceError: LocalizedError {
             return "Файл слишком большой для FAT32: \(name)."
         case .imageCreationFailed(let code):
             return "Не удалось создать FAT32-образ. Код ошибки: \(code)."
+        case .imageOpenFailed:
+            return "Не удалось открыть IMG-образ."
+
+        case .directoryReadFailed(let code):
+            return "Не удалось прочитать папку IMG. Код ошибки: \(code)."
+
+        case .directoryListingTooLarge:
+            return "Слишком много элементов в папке IMG."
         }
     }
 }
@@ -243,6 +254,169 @@ struct IMGArchiveService {
         } catch {
             try? fileManager.removeItem(at: destinationURL)
             throw error
+        }
+    }
+      
+    // MARK: - Open existing IMG
+
+    private func openImage(_ url: URL) throws {
+        let hasAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if hasAccess {
+                url.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        let result = url.withUnsafeFileSystemRepresentation { path -> Int32 in
+            guard let path else { return -1 }
+            return img_fatfs_open_existing(path)
+        }
+
+        guard result == 0 else {
+            throw IMGArchiveServiceError.imageOpenFailed
+        }
+    }
+
+    // MARK: - Read IMG directory
+
+    private func readDirectory(_ path: String) throws -> [ArchiveEntry] {
+        var capacity = 65_536
+
+        while capacity <= 4_194_304 {
+            var buffer = [CChar](repeating: 0, count: capacity)
+
+            let result = path.withCString { directoryPath in
+                buffer.withUnsafeMutableBufferPointer { output in
+                    img_fatfs_list_directory(
+                        directoryPath,
+                        output.baseAddress,
+                        UInt32(output.count)
+                    )
+                }
+            }
+
+            if result == -2 {
+                capacity *= 2
+                continue
+            }
+
+            guard result >= 0 else {
+                throw IMGArchiveServiceError.directoryReadFailed(result)
+            }
+
+            let contents = String(cString: buffer)
+
+            return contents
+                .split(separator: "\n")
+                .compactMap { line in
+                    let fields = line.split(
+                        separator: "\t",
+                        omittingEmptySubsequences: false
+                    )
+
+                    guard fields.count == 3,
+                          let size = Int64(fields[2]) else {
+                        return nil
+                    }
+
+                    let name = String(fields[1])
+                    let isDirectory = fields[0] == "D"
+
+                    let relativePath = path == "0:/"
+                        ? name
+                        : String(path.dropFirst(3)) + "/" + name
+
+                    return ArchiveEntry(
+                        id: relativePath,
+                        path: relativePath,
+                        sizeDescription: isDirectory
+                            ? "Папка"
+                            : ByteCountFormatter.string(
+                                fromByteCount: size,
+                                countStyle: .file
+                            ),
+                        isDirectory: isDirectory,
+                        sizeInBytes: size
+                    )
+                }
+        }
+
+        throw IMGArchiveServiceError.directoryListingTooLarge
+    }
+
+    // MARK: - List IMG contents
+
+    func listContents(
+        of archiveURL: URL,
+        in directoryPath: String = ""
+    ) throws -> [ArchiveEntry] {
+        try openImage(archiveURL)
+        defer {
+            img_fatfs_finish()
+        }
+
+        let normalizedPath = directoryPath
+            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+
+        let fatPath = normalizedPath.isEmpty
+            ? "0:/"
+            : "0:/" + normalizedPath
+
+        return try readDirectory(fatPath).sorted {
+            if $0.isDirectory != $1.isDirectory {
+                return $0.isDirectory
+            }
+
+            return $0.name.localizedStandardCompare($1.name)
+                == .orderedAscending
+        }
+    }
+
+    // MARK: - Search IMG contents
+
+    func searchContents(
+        of archiveURL: URL,
+        matching query: String
+    ) throws -> [ArchiveEntry] {
+        let searchQuery = query.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+
+        guard !searchQuery.isEmpty else {
+            return []
+        }
+
+        try openImage(archiveURL)
+        defer {
+            img_fatfs_finish()
+        }
+
+        var results: [ArchiveEntry] = []
+
+        func scanDirectory(_ path: String) throws {
+            let entries = try readDirectory(path)
+
+            for entry in entries {
+                if entry.name.localizedCaseInsensitiveContains(searchQuery) ||
+                    entry.path.localizedCaseInsensitiveContains(searchQuery) {
+                    results.append(entry)
+                }
+
+                if entry.isDirectory {
+                    try scanDirectory("0:/" + entry.path)
+                }
+            }
+        }
+
+        try scanDirectory("0:/")
+
+        return results.sorted {
+            if $0.isDirectory != $1.isDirectory {
+                return $0.isDirectory
+            }
+
+            return $0.path.localizedStandardCompare($1.path)
+                == .orderedAscending
         }
     }
 
