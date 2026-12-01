@@ -110,32 +110,6 @@ struct IMGArchiveService {
         var files: [(source: URL, destination: String, size: UInt64)] = []
         var totalSize: UInt64 = 0
 
-        for stagedURL in stagedURLs {
-
-            let name = stagedURL.lastPathComponent
-            let values = try stagedURL.resourceValues(
-                forKeys: [.isDirectoryKey, .isRegularFileKey, .fileSizeKey]
-            )
-
-            if values.isDirectory == true {
-                directories.append(name)
-            } else {
-                let size = UInt64(max(0, values.fileSize ?? 0))
-
-                guard size <= maximumFAT32FileSize else {
-                    throw IMGArchiveServiceError.fileTooLarge(name)
-                }
-
-                files.append((
-                    source: stagedURL,
-                    destination: "0:/\(name)",
-                    size: size
-                ))
-
-                totalSize += size
-            }
-        }
-
         let enumerator = fileManager.enumerator(
             at: temporaryFolder,
             includingPropertiesForKeys: [
