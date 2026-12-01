@@ -316,6 +316,7 @@ struct ISOArchiveService {
             )
 
             guard !path.isEmpty,
+                  path != ".",
                   path.hasPrefix(prefix) else {
                 continue
             }
@@ -390,7 +391,10 @@ struct ISOArchiveService {
                 in: CharacterSet(charactersIn: "/")
             )
 
-            guard !path.isEmpty else { continue }
+            guard !path.isEmpty,
+                  path != "." else {
+                continue
+            }
 
             let components = path.split(separator: "/")
 
