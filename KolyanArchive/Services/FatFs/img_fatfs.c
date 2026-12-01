@@ -5,6 +5,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #define IMG_COPY_BUFFER_SIZE 65536
 
@@ -120,6 +121,78 @@ int img_fatfs_open_existing(const char *image_path) {
     filesystem_is_mounted = 1;
 
     return 0;
+}
+
+int img_fatfs_list_directory(
+    const char *directory_path,
+    char *output,
+    uint32_t output_capacity
+) {
+    if (!filesystem_is_mounted ||
+        directory_path == NULL ||
+        output == NULL ||
+        output_capacity == 0) {
+        return -1;
+    }
+
+    DIR directory;
+    FILINFO info;
+
+    FRESULT result = f_opendir(&directory, directory_path);
+
+    if (result != FR_OK) {
+        return 1000 + (int)result;
+    }
+
+    uint32_t used = 0;
+    output[0] = '\0';
+
+    while (1) {
+
+        result = f_readdir(&directory, &info);
+
+        if (result != FR_OK) {
+            f_closedir(&directory);
+            return 1100 + (int)result;
+        }
+
+        if (info.fname[0] == '\0') {
+            break;
+        }
+
+        if (strcmp(info.fname, ".") == 0 ||
+            strcmp(info.fname, "..") == 0) {
+            continue;
+        }
+
+        int is_directory = (info.fattrib & AM_DIR) != 0;
+
+        int written = snprintf(
+            output + used,
+            output_capacity - used,
+            "%c\t%s\t%llu\n",
+            is_directory ? 'D' : 'F',
+            info.fname,
+            (unsigned long long)(is_directory ? 0 : info.fsize)
+        );
+
+        if (written < 0 ||
+            (uint32_t)written >= output_capacity - used) {
+            f_closedir(&directory);
+            output[used] = '\0';
+            return -2;
+        }
+
+        used += (uint32_t)written;
+    }
+
+    result = f_closedir(&directory);
+
+    if (result != FR_OK) {
+        return 1200 + (int)result;
+    }
+
+    return (int)used;
 }
 
 int img_fatfs_add_directory(const char *destination_path) {

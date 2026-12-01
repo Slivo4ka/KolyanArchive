@@ -10,6 +10,11 @@ extern "C" {
 
 int img_fatfs_format(const char *path, uint64_t image_size);
 int img_fatfs_open_existing(const char *image_path);
+int img_fatfs_list_directory(
+    const char *directory_path,
+    char *output,
+    uint32_t output_capacity
+);
 
 int img_fatfs_begin(
     const char *image_path,
