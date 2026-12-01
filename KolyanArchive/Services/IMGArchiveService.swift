@@ -260,13 +260,6 @@ struct IMGArchiveService {
     // MARK: - Open existing IMG
 
     private func openImage(_ url: URL) throws {
-        let hasAccess = url.startAccessingSecurityScopedResource()
-        defer {
-            if hasAccess {
-                url.stopAccessingSecurityScopedResource()
-            }
-        }
-
         let result = url.withUnsafeFileSystemRepresentation { path -> Int32 in
             guard let path else { return -1 }
             return img_fatfs_open_existing(path)
@@ -350,10 +343,15 @@ struct IMGArchiveService {
         of archiveURL: URL,
         in directoryPath: String = ""
     ) throws -> [ArchiveEntry] {
-        try openImage(archiveURL)
+        let hasAccess = archiveURL.startAccessingSecurityScopedResource()
         defer {
             img_fatfs_finish()
+            if hasAccess {
+                archiveURL.stopAccessingSecurityScopedResource()
+            }
         }
+
+        try openImage(archiveURL)
 
         let normalizedPath = directoryPath
             .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
@@ -386,10 +384,15 @@ struct IMGArchiveService {
             return []
         }
 
-        try openImage(archiveURL)
+        let hasAccess = archiveURL.startAccessingSecurityScopedResource()
         defer {
             img_fatfs_finish()
+            if hasAccess {
+                archiveURL.stopAccessingSecurityScopedResource()
+            }
         }
+
+        try openImage(archiveURL)
 
         var results: [ArchiveEntry] = []
 
