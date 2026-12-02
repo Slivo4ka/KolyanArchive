@@ -2597,10 +2597,12 @@ private func beginExtraction(
 
     let isRAR = isRARArchive
     let isISO = isISOArchive
+    let isIMG = archiveURL.pathExtension.lowercased() == "img"
 
     let zipService = archiveService
     let rarService = rarArchiveService
     let isoService = isoArchiveService
+    let imgService = imgArchiveService
 
     DispatchQueue.global(qos: .userInitiated).async {
 
@@ -2646,7 +2648,26 @@ private func beginExtraction(
                         progress: operationProgress
                     )
                 }
+            
+            } else if isIMG {
 
+                if isSelection {
+                    extractionFolder = try imgService.extractSelected(
+                        archiveURL: archiveURL,
+                        selectedPaths: selectedPathsSnapshot,
+                        to: destinationURL,
+                        folderName: folderName,
+                        progress: operationProgress
+                    )
+                } else {
+                    extractionFolder = try imgService.extract(
+                        archiveURL: archiveURL,
+                        to: destinationURL,
+                        folderName: folderName,
+                        progress: operationProgress
+                    )
+                }
+            
             } else {
 
                 if isSelection {
