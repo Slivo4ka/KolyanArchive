@@ -50,13 +50,13 @@ struct HomeView: View {
         let english = UserDefaults.standard.bool(forKey: "isEnglish")
 
         _archiveName = State(
-            initialValue: english ? "No archive selected" : "Архив не выбран"
+            initialValue: english ? "No archive or disk image selected" : "Архив или образ диска не выбран"
         )
 
         _message = State(
             initialValue: english
-                ? "Choose a ZIP archive using the button above."
-                : "Выбери ZIP-архив через кнопку выше."
+                ? "Choose an archive or disk image using the button above."
+                : "Выбери архив или образ диска через кнопку выше."
         )
     }
 
@@ -1029,10 +1029,10 @@ private func imageSourceRow(_ url: URL) -> some View {
                 isEnglish.toggle()
 
                 if archiveURL == nil {
-                    archiveName = tr("Архив не выбран", "No archive selected")
+                    archiveName = tr("Архив или образ диска не выбран", "No archive or disk image selected")
                     message = tr(
-                        "Выбери ZIP-архив через кнопку выше.",
-                        "Choose a ZIP archive using the button above."
+                        "Выбери архив или образ диска через кнопку выше.",
+                        "Choose an archive or disk image using the button above."
                     )
                 }
             } label: {
@@ -2646,7 +2646,7 @@ private func beginExtraction(
     } else if isISOArchive || archiveURL.pathExtension.lowercased() == "img" {
         archiveOperationTitle = tr(
             "Извлечение образа…",
-            "Extracting ISO image…"
+            "Extracting disk image…"
         )
     } else {
         archiveOperationTitle = tr(
@@ -2827,7 +2827,7 @@ private func closeArchive() {
     isExtractingSelection = false
 
     archiveURL = nil
-    archiveName = tr("Архив не выбран", "No archive selected")
+    archiveName = tr("Архив или образ диска не выбран", "No archive or disk image selected")
     activeArchivePassword = nil
     archivePassword = ""
     pendingPasswordArchiveURL = nil
@@ -2836,8 +2836,8 @@ private func closeArchive() {
     activeGallery = nil
     archiveInfo = nil
     message = tr(
-        "Выбери ZIP-архив через кнопку выше.",
-        "Choose a ZIP archive using the button above."
+        "Выбери архив или образ диска через кнопку выше.",
+        "Choose an archive or disk image using the button above."
     )
 }
 
@@ -4145,6 +4145,8 @@ private struct ArchiveGIFView: UIViewRepresentable {
 
 private struct ArchivePDFView: UIViewRepresentable {
 
+    @AppStorage("isEnglish") private var isEnglish = false
+
     let archiveURL: URL
     let item: ArchiveImage
     let password: String?
@@ -4233,7 +4235,9 @@ private struct ArchivePDFView: UIViewRepresentable {
                     domain: "KolyanArchive",
                     code: 2,
                     userInfo: [
-                        NSLocalizedDescriptionKey: "Не удалось открыть PDF-файл"
+                        NSLocalizedDescriptionKey: isEnglish
+                            ? "Unable to open PDF file"
+                            : "Не удалось открыть PDF-файл"
                     ]
                 )
             }
