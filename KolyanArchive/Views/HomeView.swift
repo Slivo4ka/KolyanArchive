@@ -1669,7 +1669,7 @@ private func archiveEntryRow(_ entry: ArchiveEntry) -> some View {
     ]
 
     let isPreviewable = previewableFormats.contains(entry.fileExtension)
-    let isNestedArchive = ["zip", "rar", "iso"].contains(
+    let isNestedArchive = ["zip", "rar", "iso", "img"].contains(
         entry.fileExtension.lowercased()
     )
 
@@ -1871,7 +1871,7 @@ private func openImage(_ entry: ArchiveEntry) {
 
         let fileExtension = entry.fileExtension.lowercased()
 
-        guard ["zip", "rar", "iso"].contains(fileExtension) else {
+        guard ["zip", "rar", "iso", "img"].contains(fileExtension) else {
             return
         }
 
@@ -1909,6 +1909,12 @@ private func openImage(_ entry: ArchiveEntry) {
                     path: entry.path
                 )
 
+            case "img":
+                nestedURL = try imgArchiveService.extractPreviewFile(
+                    archiveURL: parentURL,
+                    path: entry.path
+                )
+            
             default:
                 return
             }
