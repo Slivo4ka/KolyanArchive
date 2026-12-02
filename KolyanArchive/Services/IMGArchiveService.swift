@@ -497,6 +497,37 @@ struct IMGArchiveService {
         }
     }
     
+    // MARK: - Extract IMG file for preview
+
+    func extractPreviewFile(
+        archiveURL: URL,
+        path: String
+    ) throws -> URL {
+
+        let hasAccess = archiveURL.startAccessingSecurityScopedResource()
+
+        defer {
+            img_fatfs_finish()
+
+            if hasAccess {
+                archiveURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        try openImage(archiveURL)
+
+        let previewURL = fileManager.temporaryDirectory
+            .appendingPathComponent(
+                "KolyanIMGPreview-\(UUID().uuidString)-\(URL(fileURLWithPath: path).lastPathComponent)"
+            )
+
+        try extractFile(
+            from: path,
+            to: previewURL
+        )
+
+        return previewURL
+    }
     
     // MARK: - Full IMG extraction
 

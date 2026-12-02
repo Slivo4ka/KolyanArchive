@@ -146,7 +146,10 @@ struct HomeView: View {
         case "rar":
             return [UTType(filenameExtension: "rar") ?? .data]
         case "iso":
-            return [UTType(filenameExtension: "iso") ?? .data]
+            return [
+                UTType(filenameExtension: "iso") ?? .data,
+                UTType(filenameExtension: "img") ?? .data
+            ]
         default:
             return [.zip]
         }
@@ -1074,8 +1077,8 @@ private func imageSourceRow(_ url: URL) -> some View {
             )
 
             archiveOpenButton(
-                title: "ISO",
-                subtitle: tr("Открыть ISO-образ", "Open ISO image"),
+                title: "ISO / IMG",
+                subtitle: tr("Открыть образ диска", "Open disk image"),
                 icon: "opticaldisc",
                 format: "iso",
                 colors: [.cyan, .blue]
@@ -1544,8 +1547,6 @@ private func imageSourceRow(_ url: URL) -> some View {
         )
     }
 
-    // MARK: - Search
-
     // MARK: - Archive reading
 
     private func listArchiveContents(
@@ -1568,6 +1569,13 @@ private func imageSourceRow(_ url: URL) -> some View {
                 in: directoryPath
             )
         }
+        
+        if fileExtension == "img" {
+            return try imgArchiveService.listContents(
+                of: url,
+                in: directoryPath
+            )
+        }
 
         let password = url.standardizedFileURL == archiveURL?.standardizedFileURL
             ? activeArchivePassword
@@ -1579,6 +1587,8 @@ private func imageSourceRow(_ url: URL) -> some View {
             password: password
         )
     }
+    
+    // MARK: - Search
 
     private func searchArchiveContents(
         of url: URL,
@@ -1596,6 +1606,13 @@ private func imageSourceRow(_ url: URL) -> some View {
 
         if fileExtension == "iso" {
             return try isoArchiveService.searchContents(
+                of: url,
+                matching: query
+            )
+        }
+        
+        if fileExtension == "img" {
+            return try imgArchiveService.searchContents(
                 of: url,
                 matching: query
             )
@@ -3893,6 +3910,19 @@ private struct ArchiveImagePage: View {
 
                     return try Data(contentsOf: previewURL)
 
+                } else if currentArchiveURL.pathExtension.lowercased() == "img" {
+
+                    let previewURL = try IMGArchiveService().extractPreviewFile(
+                        archiveURL: currentArchiveURL,
+                        path: currentPath
+                    )
+
+                    defer {
+                        try? FileManager.default.removeItem(at: previewURL)
+                    }
+
+                    return try Data(contentsOf: previewURL)
+                
                 } else {
 
                     let previewURL = try ZIPArchiveService().extractPreviewFile(
@@ -3984,6 +4014,19 @@ private struct ArchiveGIFView: UIViewRepresentable {
 
                 data = try Data(contentsOf: temporaryURL)
 
+            } else if archiveURL.pathExtension.lowercased() == "img" {
+
+                let temporaryURL = try IMGArchiveService().extractPreviewFile(
+                    archiveURL: archiveURL,
+                    path: item.path
+                )
+
+                defer {
+                    try? FileManager.default.removeItem(at: temporaryURL)
+                }
+
+                data = try Data(contentsOf: temporaryURL)
+            
             } else {
 
                 let temporaryURL = try ZIPArchiveService().extractPreviewFile(
@@ -4109,6 +4152,19 @@ private struct ArchivePDFView: UIViewRepresentable {
 
                 data = try Data(contentsOf: temporaryURL)
 
+            } else if archiveURL.pathExtension.lowercased() == "img" {
+
+                let temporaryURL = try IMGArchiveService().extractPreviewFile(
+                    archiveURL: archiveURL,
+                    path: item.path
+                )
+
+                defer {
+                    try? FileManager.default.removeItem(at: temporaryURL)
+                }
+
+                data = try Data(contentsOf: temporaryURL)
+            
             } else {
 
                 let temporaryURL = try ZIPArchiveService().extractPreviewFile(
@@ -4227,6 +4283,19 @@ private struct ArchiveTextView: View {
 
                 data = try Data(contentsOf: temporaryURL)
 
+            } else if fileExtension == "img" {
+
+                let temporaryURL = try IMGArchiveService().extractPreviewFile(
+                    archiveURL: archiveURL,
+                    path: item.path
+                )
+
+                defer {
+                    try? FileManager.default.removeItem(at: temporaryURL)
+                }
+
+                data = try Data(contentsOf: temporaryURL)
+            
             } else {
 
                 let temporaryURL = try ZIPArchiveService().extractPreviewFile(
@@ -4334,6 +4403,19 @@ private struct ArchiveRTFView: UIViewRepresentable {
 
                     data = try Data(contentsOf: temporaryURL)
 
+                } else if fileExtension == "img" {
+
+                    let temporaryURL = try IMGArchiveService().extractPreviewFile(
+                        archiveURL: archiveURL,
+                        path: item.path
+                    )
+
+                    defer {
+                        try? FileManager.default.removeItem(at: temporaryURL)
+                    }
+
+                    data = try Data(contentsOf: temporaryURL)
+                
                 } else {
 
                     let temporaryURL = try RARArchiveService().extractPreviewFile(
@@ -4451,6 +4533,19 @@ private struct ArchiveHTMLView: UIViewRepresentable {
 
                     data = try Data(contentsOf: temporaryURL)
 
+                } else if fileExtension == "img" {
+
+                    let temporaryURL = try IMGArchiveService().extractPreviewFile(
+                        archiveURL: archiveURL,
+                        path: item.path
+                    )
+
+                    defer {
+                        try? FileManager.default.removeItem(at: temporaryURL)
+                    }
+
+                    data = try Data(contentsOf: temporaryURL)
+                
                 } else {
 
                     let temporaryURL = try RARArchiveService().extractPreviewFile(
@@ -4872,6 +4967,15 @@ private struct ArchiveOfficeView: UIViewControllerRepresentable {
 
                 coordinator.cleanupURLs.append(fileURL)
 
+            } else if fileExtension == "img" {
+
+                fileURL = try IMGArchiveService().extractPreviewFile(
+                    archiveURL: archiveURL,
+                    path: item.path
+                )
+
+                coordinator.cleanupURLs.append(fileURL)
+            
             } else {
 
                 fileURL = try RARArchiveService().extractPreviewFile(
