@@ -2264,7 +2264,30 @@ private func openImage(_ entry: ArchiveEntry) {
             var folders = Set<String>()
             var totalUncompressedSize: UInt64 = 0
 
-            if isRARArchive || isISOArchive || activeArchivePassword != nil {
+            if archiveURL.pathExtension.lowercased() == "img" {
+
+                func scanDirectory(_ path: String) throws {
+                    let contents = try imgArchiveService.listContents(
+                        of: archiveURL,
+                        in: path
+                    )
+
+                    for entry in contents {
+                        if entry.isDirectory {
+                            folders.insert(entry.path)
+                            try scanDirectory(entry.path)
+                        } else {
+                            fileCount += 1
+                            totalUncompressedSize += UInt64(
+                                max(0, entry.sizeInBytes)
+                            )
+                        }
+                    }
+                }
+
+                try scanDirectory("")
+
+            } else if isRARArchive || isISOArchive || activeArchivePassword != nil {
 
                 // Получаем информацию из RAR через LibArchive
                 let reader = ArchiveReader(
@@ -2370,7 +2393,32 @@ private func openImage(_ entry: ArchiveEntry) {
                 (path: String, isDirectory: Bool, size: UInt64)
             ] = []
 
-            if isRARArchive || isISOArchive || activeArchivePassword != nil {
+            if archiveURL.pathExtension.lowercased() == "img" {
+
+                func scanDirectory(_ path: String) throws {
+                    let contents = try imgArchiveService.listContents(
+                        of: archiveURL,
+                        in: path
+                    )
+
+                    for entry in contents {
+                        archiveItems.append((
+                            path: entry.path,
+                            isDirectory: entry.isDirectory,
+                            size: entry.isDirectory
+                                ? 0
+                                : UInt64(max(0, entry.sizeInBytes))
+                        ))
+
+                        if entry.isDirectory {
+                            try scanDirectory(entry.path)
+                        }
+                    }
+                }
+
+                try scanDirectory("")
+
+            } else if isRARArchive || isISOArchive || activeArchivePassword != nil {
 
                 let reader = ArchiveReader(
                     passphrase: activeArchivePassword
@@ -2592,10 +2640,10 @@ private func beginExtraction(
     let operationProgress = Progress(totalUnitCount: 1)
 
     if isSelection {
-        archiveOperationTitle = isISOArchive
+        archiveOperationTitle = isISOArchive || archiveURL.pathExtension.lowercased() == "img"
             ? tr("Извлечение выбранных файлов…", "Extracting selected files…")
             : tr("Распаковка выбранных файлов…", "Extracting selected files…")
-    } else if isISOArchive {
+    } else if isISOArchive || archiveURL.pathExtension.lowercased() == "img" {
         archiveOperationTitle = tr(
             "Извлечение образа…",
             "Extracting ISO image…"
