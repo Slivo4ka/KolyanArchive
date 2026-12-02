@@ -2493,9 +2493,11 @@ private func openImage(_ entry: ArchiveEntry) {
 
     // MARK: - Error handling
 
-    private func showError(_ error: Error) {
+private func showError(_ error: Error) {
     if let archiveError = error as? ArchiveServiceError {
         errorMessage = archiveError.description(isEnglish: isEnglish)
+    } else if let imgError = error as? IMGArchiveServiceError {
+        errorMessage = imgError.description(isEnglish: isEnglish)
     } else {
         errorMessage = error.localizedDescription
     }

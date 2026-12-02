@@ -1,6 +1,7 @@
 
 import Foundation
 
+
 enum IMGArchiveServiceError: LocalizedError {
     case destinationAlreadyExists
     case invalidDestination
@@ -12,31 +13,74 @@ enum IMGArchiveServiceError: LocalizedError {
     case imageOpenFailed
     case directoryReadFailed(Int32)
     case directoryListingTooLarge
+    case noSelectedEntries
+    case fileExtractionFailed(Int32)
 
     var errorDescription: String? {
+        description(isEnglish: false)
+    }
+
+    func description(isEnglish: Bool) -> String {
         switch self {
         case .destinationAlreadyExists:
-            return "Файл с таким именем уже существует."
+            return isEnglish
+                ? "A file with this name already exists."
+                : "Файл с таким именем уже существует."
+
         case .invalidDestination:
-            return "Не удалось определить путь для IMG-образа."
+            return isEnglish
+                ? "Could not determine the destination path for the IMG image."
+                : "Не удалось определить путь для IMG-образа."
+
         case .noSelectedFiles:
-            return "Не выбраны файлы для добавления."
+            return isEnglish
+                ? "No files selected to add."
+                : "Не выбраны файлы для добавления."
+
         case .invalidFileName(let name):
-            return "Недопустимое имя файла: \(name)."
+            return isEnglish
+                ? "Invalid file name: \(name)."
+                : "Недопустимое имя файла: \(name)."
+
         case .unsupportedFile(let name):
-            return "Неподдерживаемый тип объекта: \(name)."
+            return isEnglish
+                ? "Unsupported item type: \(name)."
+                : "Неподдерживаемый тип объекта: \(name)."
+
         case .fileTooLarge(let name):
-            return "Файл слишком большой для FAT32: \(name)."
+            return isEnglish
+                ? "File is too large for FAT32: \(name)."
+                : "Файл слишком большой для FAT32: \(name)."
+
         case .imageCreationFailed(let code):
-            return "Не удалось создать FAT32-образ. Код ошибки: \(code)."
+            return isEnglish
+                ? "Failed to create FAT32 image. Error code: \(code)."
+                : "Не удалось создать FAT32-образ. Код ошибки: \(code)."
+
         case .imageOpenFailed:
-            return "Не удалось открыть IMG-образ."
+            return isEnglish
+                ? "Failed to open IMG image."
+                : "Не удалось открыть IMG-образ."
 
         case .directoryReadFailed(let code):
-            return "Не удалось прочитать папку IMG. Код ошибки: \(code)."
+            return isEnglish
+                ? "Failed to read IMG directory. Error code: \(code)."
+                : "Не удалось прочитать папку IMG. Код ошибки: \(code)."
 
         case .directoryListingTooLarge:
-            return "Слишком много элементов в папке IMG."
+            return isEnglish
+                ? "Too many items in the IMG directory."
+                : "Слишком много элементов в папке IMG."
+        
+        case .noSelectedEntries:
+            return isEnglish
+                ? "No entries selected for extraction."
+                : "Не выбраны элементы для извлечения."
+
+        case .fileExtractionFailed(let code):
+            return isEnglish
+                ? "Failed to extract IMG file. Error code: \(code)."
+                : "Не удалось извлечь файл из IMG. Код ошибки: \(code)."
         }
     }
 }
@@ -421,6 +465,361 @@ struct IMGArchiveService {
             return $0.path.localizedStandardCompare($1.path)
                 == .orderedAscending
         }
+    }
+    
+    // MARK: - Extract one IMG file
+
+    private func extractFile(
+        from sourcePath: String,
+        to destinationURL: URL
+    ) throws {
+
+        try validateRelativePath(sourcePath)
+
+        let fatPath = "0:/" + sourcePath
+
+        let result = fatPath.withCString { source in
+            destinationURL.withUnsafeFileSystemRepresentation { destination in
+                guard let destination else {
+                    return Int32(-1)
+                }
+
+                return img_fatfs_extract_file(
+                    source,
+                    destination
+                )
+            }
+        }
+
+        guard result == 0 else {
+            try? fileManager.removeItem(at: destinationURL)
+            throw IMGArchiveServiceError.fileExtractionFailed(result)
+        }
+    }
+    
+    
+    // MARK: - Full IMG extraction
+
+    func extract(
+        archiveURL: URL,
+        to destinationURL: URL,
+        folderName: String,
+        progress: Progress? = nil
+    ) throws -> URL {
+
+        let hasAccess = archiveURL.startAccessingSecurityScopedResource()
+
+        defer {
+            img_fatfs_finish()
+
+            if hasAccess {
+                archiveURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        try openImage(archiveURL)
+
+        var entries: [ArchiveEntry] = []
+
+        func scanDirectory(_ path: String) throws {
+            let contents = try readDirectory(path)
+
+            for entry in contents {
+                try validateRelativePath(entry.path)
+                entries.append(entry)
+
+                if entry.isDirectory {
+                    try scanDirectory("0:/" + entry.path)
+                }
+            }
+        }
+
+        try scanDirectory("0:/")
+
+        let totalSize = entries.reduce(Int64(0)) {
+            $0 + ($1.isDirectory ? 0 : max(0, $1.sizeInBytes))
+        }
+
+        progress?.totalUnitCount = max(1, totalSize)
+        progress?.completedUnitCount = 0
+
+        let outputFolder = try createUniqueOutputFolder(
+            folderName: folderName,
+            inside: destinationURL
+        )
+
+        do {
+            for entry in entries {
+                let targetURL = try safeTargetURL(
+                    entry.path,
+                    inside: outputFolder
+                )
+
+                if entry.isDirectory {
+                    try fileManager.createDirectory(
+                        at: targetURL,
+                        withIntermediateDirectories: true
+                    )
+                } else {
+                    let parentURL = targetURL.deletingLastPathComponent()
+
+                    try fileManager.createDirectory(
+                        at: parentURL,
+                        withIntermediateDirectories: true
+                    )
+
+                    try extractFile(
+                        from: entry.path,
+                        to: targetURL
+                    )
+
+                    progress?.completedUnitCount +=
+                        max(0, entry.sizeInBytes)
+                }
+            }
+
+            if totalSize == 0 {
+                progress?.completedUnitCount = 1
+            }
+
+            return outputFolder
+
+        } catch {
+            try? fileManager.removeItem(at: outputFolder)
+            throw error
+        }
+    }
+
+    // MARK: - Selected IMG extraction
+
+    func extractSelected(
+        archiveURL: URL,
+        selectedPaths: Set<String>,
+        to destinationURL: URL,
+        folderName: String,
+        progress: Progress? = nil
+    ) throws -> URL {
+
+        guard !selectedPaths.isEmpty else {
+            throw IMGArchiveServiceError.noSelectedEntries
+        }
+
+        let hasAccess = archiveURL.startAccessingSecurityScopedResource()
+
+        defer {
+            img_fatfs_finish()
+
+            if hasAccess {
+                archiveURL.stopAccessingSecurityScopedResource()
+            }
+        }
+
+        try openImage(archiveURL)
+
+        var entries: [ArchiveEntry] = []
+
+        func scanDirectory(_ path: String) throws {
+            let contents = try readDirectory(path)
+
+            for entry in contents {
+                try validateRelativePath(entry.path)
+                entries.append(entry)
+
+                if entry.isDirectory {
+                    try scanDirectory("0:/" + entry.path)
+                }
+            }
+        }
+
+        try scanDirectory("0:/")
+
+        let entryPaths = Set(entries.map(\.path))
+        let directoryPaths = Set(
+            entries.filter(\.isDirectory).map(\.path)
+        )
+
+        var normalizedSelections = Set<String>()
+
+        for path in selectedPaths {
+            try validateRelativePath(path)
+
+            guard entryPaths.contains(path) else {
+                continue
+            }
+
+            normalizedSelections.insert(path)
+        }
+
+        guard !normalizedSelections.isEmpty else {
+            throw IMGArchiveServiceError.noSelectedEntries
+        }
+
+        let effectiveSelections = normalizedSelections.filter { selected in
+            !directoryPaths.contains(where: { folder in
+                folder != selected &&
+                selected.hasPrefix(folder + "/") &&
+                normalizedSelections.contains(folder)
+            })
+        }
+
+        var targetPaths: [String: String] = [:]
+        var usedTargets = Set<String>()
+
+        for selected in effectiveSelections {
+            let name = URL(
+                fileURLWithPath: selected
+            ).lastPathComponent
+
+            guard usedTargets.insert(name.lowercased()).inserted else {
+                throw IMGArchiveServiceError.invalidFileName(name)
+            }
+
+            for entry in entries {
+                if entry.path == selected {
+                    targetPaths[entry.path] = name
+                } else if directoryPaths.contains(selected),
+                          entry.path.hasPrefix(selected + "/") {
+
+                    let suffix = String(
+                        entry.path.dropFirst(selected.count + 1)
+                    )
+
+                    targetPaths[entry.path] = name + "/" + suffix
+                }
+            }
+        }
+
+        guard !targetPaths.isEmpty else {
+            throw IMGArchiveServiceError.noSelectedEntries
+        }
+
+        let totalSize = entries.reduce(Int64(0)) { total, entry in
+            guard targetPaths[entry.path] != nil,
+                  !entry.isDirectory else {
+                return total
+            }
+
+            return total + max(0, entry.sizeInBytes)
+        }
+
+        progress?.totalUnitCount = max(1, totalSize)
+        progress?.completedUnitCount = 0
+
+        let outputFolder = try createUniqueOutputFolder(
+            folderName: folderName,
+            inside: destinationURL
+        )
+
+        do {
+            for entry in entries {
+                guard let targetPath = targetPaths[entry.path] else {
+                    continue
+                }
+
+                let targetURL = try safeTargetURL(
+                    targetPath,
+                    inside: outputFolder
+                )
+
+                if entry.isDirectory {
+                    try fileManager.createDirectory(
+                        at: targetURL,
+                        withIntermediateDirectories: true
+                    )
+                } else {
+                    let parentURL = targetURL.deletingLastPathComponent()
+
+                    try fileManager.createDirectory(
+                        at: parentURL,
+                        withIntermediateDirectories: true
+                    )
+
+                    try extractFile(
+                        from: entry.path,
+                        to: targetURL
+                    )
+
+                    progress?.completedUnitCount +=
+                        max(0, entry.sizeInBytes)
+                }
+            }
+
+            if totalSize == 0 {
+                progress?.completedUnitCount = 1
+            }
+
+            return outputFolder
+
+        } catch {
+            try? fileManager.removeItem(at: outputFolder)
+            throw error
+        }
+    }
+
+    // MARK: - Extraction helpers
+
+    private func createUniqueOutputFolder(
+        folderName: String,
+        inside destinationURL: URL
+    ) throws -> URL {
+
+        let cleanName = folderName.trimmingCharacters(
+            in: .whitespacesAndNewlines
+        )
+
+        try validateName(cleanName)
+
+        let destination = destinationURL.standardizedFileURL
+
+        try fileManager.createDirectory(
+            at: destination,
+            withIntermediateDirectories: true
+        )
+
+        var index = 0
+
+        while true {
+            let name = index == 0
+                ? cleanName
+                : "\(cleanName) + (\(index))"
+
+            let candidate = destination.appendingPathComponent(name)
+
+            if !fileManager.fileExists(atPath: candidate.path) {
+                try fileManager.createDirectory(
+                    at: candidate,
+                    withIntermediateDirectories: true
+                )
+
+                return candidate
+            }
+
+            index += 1
+        }
+    }
+
+    private func safeTargetURL(
+        _ relativePath: String,
+        inside rootURL: URL
+    ) throws -> URL {
+
+        try validateRelativePath(relativePath)
+
+        guard !relativePath.hasPrefix("/"),
+              !relativePath.contains("\\") else {
+            throw IMGArchiveServiceError.invalidFileName(relativePath)
+        }
+
+        let root = rootURL.standardizedFileURL
+        let target = root
+            .appendingPathComponent(relativePath)
+            .standardizedFileURL
+
+        guard target.path.hasPrefix(root.path + "/") else {
+            throw IMGArchiveServiceError.invalidFileName(relativePath)
+        }
+
+        return target
     }
 
     // MARK: - FAT32 name validation
