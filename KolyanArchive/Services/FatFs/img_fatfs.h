@@ -23,6 +23,11 @@ int img_fatfs_begin(
 
 int img_fatfs_add_directory(const char *destination_path);
 
+int img_fatfs_extract_file(
+    const char *source_path,
+    const char *destination_path
+);
+
 int img_fatfs_add_file(
     const char *source_path,
     const char *destination_path

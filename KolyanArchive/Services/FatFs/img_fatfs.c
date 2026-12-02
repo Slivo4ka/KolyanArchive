@@ -195,6 +195,87 @@ int img_fatfs_list_directory(
     return (int)used;
 }
 
+int img_fatfs_extract_file(
+    const char *source_path,
+    const char *destination_path
+) {
+    if (!filesystem_is_mounted ||
+        source_path == NULL ||
+        destination_path == NULL) {
+        return -1;
+    }
+
+    FIL source;
+
+    FRESULT result = f_open(
+        &source,
+        source_path,
+        FA_READ
+    );
+
+    if (result != FR_OK) {
+        return 1300 + (int)result;
+    }
+
+    FILE *destination = fopen(destination_path, "wb");
+
+    if (destination == NULL) {
+        f_close(&source);
+        return -10;
+    }
+
+    BYTE buffer[IMG_COPY_BUFFER_SIZE];
+    int status = 0;
+
+    while (1) {
+        UINT bytes_read = 0;
+
+        result = f_read(
+            &source,
+            buffer,
+            sizeof(buffer),
+            &bytes_read
+        );
+
+        if (result != FR_OK) {
+            status = 1400 + (int)result;
+            break;
+        }
+
+        if (bytes_read > 0) {
+            size_t bytes_written = fwrite(
+                buffer,
+                1,
+                bytes_read,
+                destination
+            );
+
+            if (bytes_written != bytes_read) {
+                status = -11;
+                break;
+            }
+        }
+
+        if (bytes_read == 0) {
+            break;
+        }
+    }
+
+    if (f_close(&source) != FR_OK && status == 0) {
+        status = -12;
+    }
+
+    if (fclose(destination) != 0 && status == 0) {
+        status = -13;
+    }
+
+    if (status != 0) {
+        remove(destination_path);
+    }
+
+    return status;
+}
+
 int img_fatfs_add_directory(const char *destination_path) {
     if (!filesystem_is_mounted || destination_path == NULL) {
         return -1;
