@@ -35,7 +35,7 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var isImporterPresented = false
-    @State private var selectedArchiveFormat = "zip"
+    @State private var selectedArchiveFormat = "archive"
     @State private var isChoosingDestination = false
     @State private var isSelectionMode = false
     @State private var isSelectionConfirmed = false
@@ -143,13 +143,18 @@ struct HomeView: View {
 
     private var selectedArchiveContentTypes: [UTType] {
         switch selectedArchiveFormat {
-        case "rar":
-            return [UTType(filenameExtension: "rar") ?? .data]
-        case "iso":
+        case "archive":
+            return [
+                UTType(filenameExtension: "zip") ?? .data,
+                UTType(filenameExtension: "rar") ?? .data
+            ]
+
+        case "image":
             return [
                 UTType(filenameExtension: "iso") ?? .data,
                 UTType(filenameExtension: "img") ?? .data
             ]
+
         default:
             return [.zip]
         }
@@ -1055,32 +1060,23 @@ private func imageSourceRow(_ url: URL) -> some View {
         .padding(.top, 18)
     }
 
-
     // MARK: - Open archive button
 
     private var openArchiveButtons: some View {
         VStack(spacing: 10) {
             archiveOpenButton(
-                title: "ZIP",
-                subtitle: tr("Открыть ZIP-архив", "Open ZIP archive"),
-                icon: "doc.zipper",
-                format: "zip",
-                colors: [.indigo, .blue]
-            )
-
-            archiveOpenButton(
-                title: "RAR",
-                subtitle: tr("Открыть RAR-архив", "Open RAR archive"),
+                title: tr("Открыть архив", "Open archive"),
+                subtitle: "ZIP / RAR",
                 icon: "archivebox",
-                format: "rar",
-                colors: [.orange, .red]
+                format: "archive",
+                colors: [.indigo, .blue]
             )
 
             archiveOpenButton(
                 title: "ISO / IMG",
                 subtitle: tr("Открыть образ диска", "Open disk image"),
                 icon: "opticaldisc",
-                format: "iso",
+                format: "image",
                 colors: [.cyan, .blue]
             )
         }
