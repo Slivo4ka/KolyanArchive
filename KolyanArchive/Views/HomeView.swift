@@ -1235,10 +1235,15 @@ private func imageSourceRow(_ url: URL) -> some View {
                                 .minimumScaleFactor(0.75)
                         }
                     } else {
-                        Text(archiveName)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                        Text(
+                            currentDirectoryPath.isEmpty
+                                ? archiveName
+                                : "\(archiveName)/\(currentDirectoryPath)"
+                        )
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .minimumScaleFactor(1.0)
                     }
 
                     Spacer(minLength: 4)
