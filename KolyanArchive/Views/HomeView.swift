@@ -15,6 +15,11 @@ private enum ArchiveSortOption: Equatable {
     case sizeAscending
 }
 
+private enum HomeTab {
+    case extractor
+    case converter
+}
+
 struct HomeView: View {
 
     private struct ArchiveNavigationState {
@@ -44,6 +49,7 @@ struct HomeView: View {
     @State private var archiveInfo: ArchiveInfo?
     @State private var selectedEntryInfo: EntryInfo?
     @State private var sortOption: ArchiveSortOption = .nameAscending
+    @State private var selectedHomeTab: HomeTab = .extractor
 
     @AppStorage("isEnglish") private var isEnglish = false
     init() {
@@ -215,9 +221,11 @@ var body: some View {
             Color(red: 0.035, green: 0.043, blue: 0.075)
                 .ignoresSafeArea()
 
-            ScrollView(showsIndicators: false) {
+            if selectedHomeTab == .extractor {
+            
                 VStack(alignment: .leading, spacing: 22) {
                     header
+
                     if archiveURL == nil {
                         openArchiveButtons
                     }
@@ -237,7 +245,6 @@ var body: some View {
 
                     archiveContents
                     featureCards
-                    
 
                     Text("Kolyan Tech. LTD")
                         .font(.caption)
@@ -245,7 +252,11 @@ var body: some View {
                         .frame(maxWidth: .infinity)
                 }
                 .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 .animation(.easeInOut(duration: 0.25), value: archiveURL)
+            
+            } else {
+                converterScreen
             }
             
             if isPasswordPromptPresented {
@@ -253,6 +264,11 @@ var body: some View {
                     .zIndex(100)
             }
             
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if archiveURL == nil {
+                bottomNavigationBar
+            }
         }
         )
         .toolbar(.hidden, for: .navigationBar)
@@ -489,6 +505,107 @@ var body: some View {
             }
         }
     }
+
+private var converterScreen: some View {
+    VStack(spacing: 18) {
+        Spacer()
+
+        Image(systemName: "arrow.left.arrow.right")
+            .font(.system(size: 46, weight: .light))
+            .foregroundStyle(.white.opacity(0.8))
+
+        Text("KOLYAN")
+            .font(.system(size: 25, weight: .bold))
+            .tracking(4)
+            .foregroundStyle(.white)
+
+        Text("CONVERTER")
+            .font(.system(size: 13, weight: .medium))
+            .tracking(3)
+            .foregroundStyle(.white.opacity(0.5))
+
+        Text(
+            tr(
+                "Конвертер пока находится в разработке",
+                "Converter is coming soon"
+            )
+        )
+        .font(.subheadline)
+        .foregroundStyle(.white.opacity(0.55))
+        .multilineTextAlignment(.center)
+
+        Spacer()
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .padding(20)
+}
+
+private var bottomNavigationBar: some View {
+    HStack(spacing: 12) {
+        Button {
+            selectedHomeTab = .extractor
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "archivebox")
+                Text("Extractor")
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
+            .background(
+                selectedHomeTab == .extractor
+                    ? Color.white.opacity(0.13)
+                    : Color.white.opacity(0.045),
+                in: RoundedRectangle(cornerRadius: 15)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 15)
+                    .stroke(
+                        Color.white.opacity(
+                            selectedHomeTab == .extractor ? 0.2 : 0.06
+                        ),
+                        lineWidth: 1
+                    )
+            }
+        }
+        .buttonStyle(.plain)
+
+        Button {
+            selectedHomeTab = .converter
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "arrow.left.arrow.right")
+                Text("Converter")
+            }
+            .font(.system(size: 14, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 15)
+            .background(
+                selectedHomeTab == .converter
+                    ? Color.white.opacity(0.13)
+                    : Color.white.opacity(0.045),
+                in: RoundedRectangle(cornerRadius: 15)
+            )
+            .overlay {
+                RoundedRectangle(cornerRadius: 15)
+                    .stroke(
+                        Color.white.opacity(
+                            selectedHomeTab == .converter ? 0.2 : 0.06
+                        ),
+                        lineWidth: 1
+                    )
+            }
+        }
+        .buttonStyle(.plain)
+    }
+    .padding(.horizontal, 20)
+    .padding(.top, 10)
+    .padding(.bottom, 8)
+    .background(Color(red: 0.035, green: 0.043, blue: 0.075))
+}
+
 }
 
 private var zipCreationContent: some View {
@@ -1529,19 +1646,28 @@ private func imageSourceRow(_ url: URL) -> some View {
             } else {
 
 
-                ForEach(displayedEntries) { entry in
-                    archiveEntryRow(entry)
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: 0) {
+                        ForEach(displayedEntries) { entry in
+                            archiveEntryRow(entry)
 
-                    if entry.id != displayedEntries.last?.id {
-                        Divider()
-                            .overlay(Color.white.opacity(0.06))
+                            if entry.id != displayedEntries.last?.id {
+                                Divider()
+                                    .overlay(Color.white.opacity(0.06))
+                            }
+                        }
                     }
                 }
+                .frame(maxHeight: .infinity)
             }
         }
         }
         .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(
+            maxWidth: .infinity,
+            maxHeight: archiveURL != nil ? .infinity : nil,
+            alignment: .leading
+        )
         .background(
             Color.white.opacity(0.055),
             in: RoundedRectangle(cornerRadius: 20)
