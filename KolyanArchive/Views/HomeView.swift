@@ -1065,11 +1065,11 @@ private func imageSourceRow(_ url: URL) -> some View {
     private var openArchiveButtons: some View {
         VStack(spacing: 10) {
             archiveOpenButton(
-                title: tr("Открыть архив", "Open archive"),
-                subtitle: "ZIP / RAR",
-                icon: "archivebox",
+                title: "ZIP / RAR",
+                subtitle: tr("Открыть архив", "Open archive"),
+                icon: "doc.zipper",
                 format: "archive",
-                colors: [.indigo, .blue]
+                colors: [.orange, .red]
             )
 
             archiveOpenButton(
