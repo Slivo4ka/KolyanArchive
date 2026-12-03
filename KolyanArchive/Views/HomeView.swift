@@ -505,6 +505,7 @@ var body: some View {
             }
         }
     }
+}
 
 private var converterScreen: some View {
     VStack(spacing: 18) {
@@ -604,8 +605,6 @@ private var bottomNavigationBar: some View {
     .padding(.top, 10)
     .padding(.bottom, 8)
     .background(Color(red: 0.035, green: 0.043, blue: 0.075))
-}
-
 }
 
 private var zipCreationContent: some View {
