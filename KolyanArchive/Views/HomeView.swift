@@ -56,7 +56,7 @@ struct HomeView: View {
         let english = UserDefaults.standard.bool(forKey: "isEnglish")
 
         _archiveName = State(
-            initialValue: english ? "No archive or disk image selected" : "Архив или образ диска не выбран"
+            initialValue: english ? "Content preview" : "Предпросмотр содержимого"
         )
 
         _message = State(
@@ -169,6 +169,11 @@ struct HomeView: View {
     private func tr(_ ru: String, _ en: String) -> String {
         isEnglish ? en : ru
     }
+    
+    private var isCreationPreviewPresented: Bool {
+        isCreatingZIPPreview || isCreatingImagePreview
+    }
+    
     private var isSearching: Bool {
         !searchText.trimmingCharacters(
             in: .whitespacesAndNewlines
@@ -226,7 +231,7 @@ var body: some View {
                 VStack(alignment: .leading, spacing: 22) {
                     header
 
-                    if archiveURL == nil {
+                    if archiveURL == nil && !isCreationPreviewPresented {
                         openArchiveButtons
                     }
 
@@ -246,10 +251,6 @@ var body: some View {
                     archiveContents
                     featureCards
 
-                    Text("Kolyan Tech. LTD")
-                        .font(.caption)
-                        .foregroundStyle(.white.opacity(0.35))
-                        .frame(maxWidth: .infinity)
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -541,70 +542,64 @@ private var converterScreen: some View {
     .padding(20)
 }
 
+
 private var bottomNavigationBar: some View {
-    HStack(spacing: 12) {
+    HStack(spacing: 0) {
         Button {
-            selectedHomeTab = .extractor
+            withAnimation(.easeInOut(duration: 0.2)) {
+                selectedHomeTab = .extractor
+            }
         } label: {
-            HStack(spacing: 9) {
-                Image(systemName: "archivebox")
-                Text("Extractor")
-            }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 15)
-            .background(
-                selectedHomeTab == .extractor
-                    ? Color.white.opacity(0.13)
-                    : Color.white.opacity(0.045),
-                in: RoundedRectangle(cornerRadius: 15)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 15)
-                    .stroke(
-                        Color.white.opacity(
-                            selectedHomeTab == .extractor ? 0.2 : 0.06
-                        ),
-                        lineWidth: 1
-                    )
-            }
+            Text("Extractor")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background {
+                    if selectedHomeTab == .extractor {
+                        Capsule()
+                            .fill(Color.black.opacity(0.65))
+                    }
+                }
         }
         .buttonStyle(.plain)
 
         Button {
-            selectedHomeTab = .converter
+            withAnimation(.easeInOut(duration: 0.2)) {
+                selectedHomeTab = .converter
+            }
         } label: {
-            HStack(spacing: 9) {
-                Image(systemName: "arrow.left.arrow.right")
-                Text("Converter")
-            }
-            .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(.white)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 15)
-            .background(
-                selectedHomeTab == .converter
-                    ? Color.white.opacity(0.13)
-                    : Color.white.opacity(0.045),
-                in: RoundedRectangle(cornerRadius: 15)
-            )
-            .overlay {
-                RoundedRectangle(cornerRadius: 15)
-                    .stroke(
-                        Color.white.opacity(
-                            selectedHomeTab == .converter ? 0.2 : 0.06
-                        ),
-                        lineWidth: 1
-                    )
-            }
+            Text("Converter")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 15)
+                .background {
+                    if selectedHomeTab == .converter {
+                        Capsule()
+                            .fill(Color.black.opacity(0.65))
+                    }
+                }
         }
         .buttonStyle(.plain)
     }
+    .padding(5)
+    .background {
+        Capsule()
+            .fill(Color.white.opacity(0.12))
+            .overlay {
+                Capsule()
+                    .stroke(
+                        Color.white.opacity(0.2),
+                        lineWidth: 1
+                    )
+            }
+    }
+    .frame(maxWidth: 340)
+    .frame(maxWidth: .infinity)
     .padding(.horizontal, 20)
     .padding(.top, 10)
     .padding(.bottom, 8)
-    .background(Color(red: 0.035, green: 0.043, blue: 0.075))
 }
 
 private var zipCreationContent: some View {
@@ -649,7 +644,7 @@ private var zipCreationContent: some View {
                     }
                 }
             }
-            .frame(maxHeight: 220)
+            .frame(maxHeight: .infinity)
         }
 
         HStack(spacing: 12) {
@@ -761,7 +756,7 @@ private var imageCreationContent: some View {
                     }
                 }
             }
-            .frame(maxHeight: 220)
+            .frame(maxHeight: .infinity)
         }
 
         HStack(spacing: 12) {
@@ -1150,7 +1145,7 @@ private func imageSourceRow(_ url: URL) -> some View {
                 isEnglish.toggle()
 
                 if archiveURL == nil {
-                    archiveName = tr("Архив или образ диска не выбран", "No archive or disk image selected")
+                    archiveName = tr("Предпросмотр содержимого", "Content preview")
                     message = tr(
                         "Выбери архив или образ диска через кнопку выше.",
                         "Choose an archive or disk image using the button above."
@@ -1640,7 +1635,11 @@ private func imageSourceRow(_ url: URL) -> some View {
                         systemImage: "doc.zipper",
                         description: Text(message)
                     )
-                    .frame(maxWidth: .infinity, minHeight: 190)
+                    .frame(
+                        maxWidth: .infinity,
+                        maxHeight: .infinity,
+                        alignment: .center
+                    )
                 }
             } else {
 
@@ -1664,7 +1663,11 @@ private func imageSourceRow(_ url: URL) -> some View {
         .padding(18)
         .frame(
             maxWidth: .infinity,
-            maxHeight: archiveURL != nil ? .infinity : nil,
+            maxHeight: (
+                archiveURL != nil ||
+                isCreatingZIPPreview ||
+                isCreatingImagePreview
+            ) ? .infinity : nil,
             alignment: .leading
         )
         .background(
@@ -2217,8 +2220,10 @@ private func openImage(_ entry: ArchiveEntry) {
                 isImageFormatPickerPresented = true
             }
         }
-        .disabled(archiveURL != nil)
-        .opacity(archiveURL != nil ? 0.4 : 1.0)
+        .disabled(archiveURL != nil || isCreationPreviewPresented)
+        .opacity(
+            archiveURL != nil || isCreationPreviewPresented ? 0.4 : 1.0
+        )
     }
 
     private func featureCard(
@@ -2959,7 +2964,7 @@ private func closeArchive() {
     isExtractingSelection = false
 
     archiveURL = nil
-    archiveName = tr("Архив или образ диска не выбран", "No archive or disk image selected")
+    archiveName = tr("Предпросмотр содержимого", "Content preview")
     activeArchivePassword = nil
     archivePassword = ""
     pendingPasswordArchiveURL = nil

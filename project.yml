@@ -16,6 +16,10 @@ targets:
   KolyanArchive:
     type: application
     platform: iOS
+    info:
+      properties:
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
     sources:
       - path: KolyanArchive
     settings:
