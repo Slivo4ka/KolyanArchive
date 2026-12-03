@@ -17,6 +17,7 @@ targets:
     type: application
     platform: iOS
     info:
+      path: Info.plist
       properties:
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
